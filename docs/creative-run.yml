@@ -1,0 +1,42 @@
+name: Framefield creative production
+on:
+  workflow_dispatch:
+    inputs:
+      brief:
+        description: "从中台复制任务 JSON（必须使用公开 HTTPS 素材链接）"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: framefield-production
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Prepare video assembly
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+          fi
+      - name: Run four Ark nodes
+        env:
+          ARK_API_KEY: ${{ secrets.ARK_API_KEY }}
+          ARK_VLM_MODEL: ${{ vars.ARK_VLM_MODEL }}
+          ARK_LLM_MODEL: ${{ vars.ARK_LLM_MODEL }}
+          ARK_IMAGE_MODEL: ${{ vars.ARK_IMAGE_MODEL }}
+          ARK_VIDEO_MODEL: ${{ vars.ARK_VIDEO_MODEL }}
+          BRIEF_JSON: ${{ inputs.brief }}
+        run: node cli/render.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: framefield-${{ github.run_number }}
+          path: render-output/
+          retention-days: 3

@@ -1,0 +1,13 @@
+{
+  "name": "Framefield Studio",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "forwardPorts": [4173],
+  "portsAttributes": {
+    "4173": {
+      "label": "Framefield · 创作中台",
+      "onAutoForward": "notify",
+      "visibility": "private"
+    }
+  },
+  "postAttachCommand": "test -f /tmp/framefield.pid && kill -0 $(cat /tmp/framefield.pid) 2>/dev/null || (nohup node server.mjs > /tmp/framefield-server.log 2>&1 & echo $! > /tmp/framefield.pid)"
+}

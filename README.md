@@ -1,0 +1,57 @@
+# Framefield · 邱阳的 AI 产品作品集
+
+[打开作品集](https://qiuyang2002222-star.github.io/framefield-ai-studio/) · [打开广告复刻与投放中台](https://qiuyang2002222-star.github.io/framefield-ai-studio/studio/) · [15 秒原创样片](https://qiuyang2002222-star.github.io/framefield-ai-studio/assets/zest-reel.mp4)
+
+第一个作品把参考广告的创意拆解、原创分镜、图像和视频生成、投放计划及复盘放进同一个工作台。公开页面自带 ZEST! 青柚气泡水案例，可播放样片、编辑镜头、回填指标并打包导出。示例是工作室原创矢量包装与运镜动画，不是模型实跑或真实广告效果证明。
+
+## 运行方式
+
+| 入口                              | 适用情境                               | 数据与产物                                                                     |
+| --------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------ |
+| GitHub Pages                      | 作品集、交互演示、编写简报、投放与复盘 | 项目保存在当前浏览器。导入/导出可跨设备传递。                                  |
+| 本地 Node / 私有 GitHub Codespace | 创作者逐节点真实调用方舟               | 方舟密钥仅在服务端，前端口令仅保存在本次页面内存。                             |
+| GitHub Actions                    | 无人值守批量渲染一个三镜头项目         | 工作流输入简报，产物含关键帧、片段、带可选字幕轨的合片、SRT、计划与结果 JSON。 |
+
+### 本地工作台
+
+需要 Node 20.6+，无需安装 npm 依赖。复制 `.env.example` 为 `.env`，设置 `ARK_API_KEY` 和强随机 `STUDIO_ACCESS_TOKEN`。启动：
+
+```bash
+node --env-file=.env server.mjs
+```
+
+打开 [本机工作台](http://localhost:4173/studio/)，在「模型与运行」输入工作台口令。缺少方舟 Key 时仍可浏览完整演示。未指定工作台口令时，服务只会在私有服务器终端打印本次随机口令。自部署时使用 HTTPS 和受保护的服务器日志，不对外公开口令。独立运行可将 HOST 设为 127.0.0.1。
+
+1. 新建项目，填写人群、卖点、CTA、画幅，提供有权使用的参考图/视频 HTTPS 直链。逐节点工作台也支持不超过 1 MB 的图片上传。
+2. 运行参考拆解、生成三镜头脚本，逐镜编辑画面、口播和运动。
+3. 选择镜头，生成关键帧，再提交 5 秒图生视频。任务 ID 随项目保存。刷新任务状态，成功后及时下载；供应商签名 URL 会过期。
+4. 在投放页填写渠道、预算、实验版本、落地页与 UTM。保存后导出 ZIP。实际投放由运营人员在广告平台审核、上传和发布。手动回填曝光、点击、花费、转化后计算 CTR/CPC/CPA。A/B 为两份文案方向，不自动拆分预算。
+
+### GitHub 云运行
+
+- **逐节点：**在 [Codespaces Secrets](https://github.com/settings/codespaces) 添加 `ARK_API_KEY` 和 `STUDIO_ACCESS_TOKEN`，授权此仓库；[创建私有 Codespace](https://codespaces.new/qiuyang2002222-star/framefield-ai-studio?quickstart=1)，打开私有 4173 端口。已有 Codespace 需停止再启动以载入新增密钥。用完停止，避免额外资源消耗。
+- **批处理：**在 [Actions Secrets](https://github.com/qiuyang2002222-star/framefield-ai-studio/settings/secrets/actions) 添加 `ARK_API_KEY`。打开工作台「模型与运行」，复制任务 JSON，随后从 [仓库 Actions](https://github.com/qiuyang2002222-star/framefield-ai-studio/actions) 的 Framefield creative production → Run workflow 粘贴。若未看到工作流，在同一设置窗点击「安装工作流」，GitHub 会预填文件，提交即可。模板是 [creative-run.yml](docs/creative-run.yml)。
+- 成功运行会执行 1 次 VLM、1 次 LLM、3 次文生图和 3 次视频创建，另有状态查询。按方舟模型实际计费；失败不会自动重提计费任务。失败时也会上传已生成的部分产物与任务号；可将 result.json 导入工作台继续。Actions 产物保留 3 天，请及时下载。公开仓库输入及产物可能公开，私密业务请使用本机或私有 Codespace。
+- **命令行批量：**安装完整 FFmpeg（含 ffprobe、libx264 和 AAC），执行 `node --env-file=.env cli/render.mjs brief.json`，输出至 `render-output/`。任务单可在工作台下载。生成内容仅使用给定产品简报和授权参考，不执行广告账户扣费。
+
+## 模型和接口
+
+北京区固定基础地址 `https://ark.cn-beijing.volces.com/api/v3`。需用户在同区域开通模型或填入已授权接入点；默认 ID 不是账号授权证明。模型更替时只改环境变量（Actions 配同名 Repository Variables）。
+
+| 节点         | 环境变量 / 默认模型                              | 接口                                                                   |
+| ------------ | ------------------------------------------------ | ---------------------------------------------------------------------- |
+| VLM 参考拆解 | ARK_VLM_MODEL / doubao-seed-1-6-250615           | POST /chat/completions；image_url 或 video_url                         |
+| LLM 分镜     | ARK_LLM_MODEL / doubao-seed-1-6-250615           | POST /chat/completions；三镜头 JSON                                    |
+| 文生图       | ARK_IMAGE_MODEL / doubao-seedream-4-5-251128     | POST /images/generations                                               |
+| 图生视频     | ARK_VIDEO_MODEL / doubao-seedance-1-5-pro-251215 | POST /contents/generations/tasks；GET /contents/generations/tasks/{id} |
+
+工作台不收集方舟 Key。查看 [方舟控制台](https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey) 与 [方舟官方文档](https://www.volcengine.com/docs/82379)。集成错误会保留 HTTP 状态与服务错误码。视频提交遇到网络超时应先检查方舟任务记录，以免重复提交。
+
+## 设计与开源参考
+
+- [ComfyUI](https://github.com/Comfy-Org/ComfyUI)：参考图像工作流的节点依赖和逐节点重跑思路；本项目不捆绑或部署 ComfyUI。
+- [Dify](https://github.com/langgenius/dify)：参考模型节点、结构化结果和分步编排；未复制其源代码。
+- [Volcengine Python SDK](https://github.com/volcengine/volcengine-python-sdk/tree/master/volcenginesdkarkruntime)：依据官方模型资源定义实现轻量 REST 适配。
+- [FFmpeg](https://ffmpeg.org/)：云任务合并视频、保留源音频或填充静音、嵌入字幕。未调用额外 TTS 服务。
+
+`docs/` 是可直接发布的 Pages 站点，`lib/ark.mjs` 是共享节点，`cli/render.mjs` 是云渲染入口，`server.mjs` 是可容器化的交互服务。运行 `node --test tests/*.test.mjs` 验证节点协议、异常和 ZIP 结构。公开网页不含任何方舟密钥或业务登录态。
