@@ -38,13 +38,11 @@ export function segments(duration, cuts) {
     edges.length - 1 <= MAX,
     "检测超过 180 镜，请提高切分阈值或使用较短的原片。",
   );
-  return edges
-    .slice(0, -1)
-    .map((start, i) => ({
-      id: "R" + String(i + 1).padStart(3, "0"),
-      start,
-      end: edges[i + 1],
-    }));
+  return edges.slice(0, -1).map((start, i) => ({
+    id: "R" + String(i + 1).padStart(3, "0"),
+    start,
+    end: edges[i + 1],
+  }));
 }
 export function subtitles(input) {
   const ts = (v) =>
@@ -164,9 +162,11 @@ export function creative(rows, raw) {
   });
 }
 export const genSeconds = (s) =>
-  s?.sourceId ? Math.max(4, Math.min(15, Math.ceil(s.end - s.start))) : 5;
+  s?.sourceId
+    ? Math.max(1, Math.min(15, s.end - s.start))
+    : Math.max(1, Math.min(15, Number(s?.duration) || 5));
 export const cutSeconds = (s) =>
-  s?.sourceId ? Math.min(genSeconds(s), s.end - s.start) : 5;
+  s?.sourceId ? Math.min(genSeconds(s), s.end - s.start) : genSeconds(s);
 export function captions(shots) {
   let t = 0;
   return (

@@ -153,7 +153,20 @@ test("five-shot workflow sends observed frames plus global sheet, survives a fai
   ready(p);
   p.shots[0].visual = "窗边的{{人物}}";
   const initialCalls = requests.length;
-  await produce(p, { invoke: ark, wait: async () => {} });
+  const local = async (k, b) => {
+    if (k === "image") {
+      requests.push({ prompt: b.shot.visual });
+      return { url: "https://example.com/image.png" };
+    }
+    if (k === "video") {
+      requests.push({ duration: 4, content: [{ text: b.shot.motion }] });
+      return { id: "cf:fixture", status: "queued" };
+    }
+    if (k === "status")
+      return { url: "https://example.com/v.mp4", status: "succeeded" };
+    return ark(k, b);
+  };
+  await produce(p, { invoke: local, wait: async () => {} });
   assert.ok(
     requests
       .slice(initialCalls)

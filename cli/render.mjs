@@ -1,3 +1,5 @@
+import { productionRunner } from "../lib/production.mjs";
+import { trustedMedia } from "../docs/assets/engine-client.js";
 import { isReel, ready, resolveShot, creative } from "../docs/assets/reel.js";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,12 +16,12 @@ const input = JSON.parse(
       (await readFile(process.argv[2] || "brief.json", "utf8")),
   ),
   out = process.env.RENDER_DIR || "render-output",
-  run = createArk();
-if (!process.env.ARK_API_KEY)
+  run = productionRunner(input);
+if (!process.env.ARK_API_KEY && !isReel(input))
   throw Error("请先配置仓库 Secret ARK_API_KEY 或本地环境变量。");
 const b = brief(input.brief);
 const taskType = kind(input);
-if (taskType === "manual")
+if (["manual", "director"].includes(taskType))
   throw Error("手动项目请在中台选择 Agent 并单步运行。");
 const idea = direction(input),
   notes = String(input.notes || textNotes(input)).slice(0, 8000);
@@ -62,9 +64,13 @@ try {
       const old = input.shots[i];
       return {
         ...s,
-        ...(old.image ? { image: media(old.image) } : {}),
-        ...(old.video ? { video: media(old.video) } : {}),
-        ...(old.task && /^[\w-]{1,180}$/.test(old.task)
+        ...(old.image
+          ? { image: trustedMedia(old.image) ? old.image : media(old.image) }
+          : {}),
+        ...(old.video
+          ? { video: trustedMedia(old.video) ? old.video : media(old.video) }
+          : {}),
+        ...(old.task && /^(?:cf:)?[\w-]{1,180}$/.test(old.task)
           ? { task: old.task }
           : {}),
         ...(old.uncertain ? { uncertain: true } : {}),

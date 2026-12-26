@@ -1,0 +1,22 @@
+# Framefield 本机制作引擎
+
+同一套队列驱动网页和 CLI。浏览器负责原片监看、字幕校对和任务状态；制作机负责生成、语言规划、剪映草稿与 MP4。方舟适配器仅能访问聊天接口，生成失败不会回退到方舟图片或视频服务。
+
+**本机入口：** http://127.0.0.1:4188/studio/ 。公开 Pages 项目保存在该浏览器来源下。要保留原项目，可以在原页面「模型与运行」粘贴 http://127.0.0.1:4188/pair 的连接码；浏览器若限制本地网络，直接使用本机中台并导入含附件的任务单。
+
+| 能力 | 实际实现 | 输入 / 输出 |
+| --- | --- | --- |
+| 浏览器审片 | FFmpeg.wasm 快速切镜、TransNet V2 ONNX、稳定画面突变补充 | 连续原片时间线、逐镜缩略图、可循环视频、独立 MP4；两种切法可对照和修订 |
+| 文生图 | ComfyUI / SD 1.5；已有参考关键帧可走 img2img | 主体、风格、英文提示词、种子 → PNG |
+| 图生视频 | AnimateDiff v2、首帧 VAE latent、时序去噪，再用 FFmpeg 编码 | 12 个生成帧构成常规运动样片，输出 24fps MP4；并非逐输出帧生成，不保证人脸身份一致 |
+| 导演规划 | 本机 llama.cpp / Qwen2.5，或通过本机代理接 DeepSeek、方舟文本接口 | 目标、素材名和时长 → 可审核、有界的镜头清单；文本规划器不声称看到视频内容 |
+| 剪映 | 自建 **Framefield Jianying MCP**（非剪映官方服务），使用 MCP SDK stdio 和 pyJianYingDraft | 创建新的草稿，含独立视频和字幕轨；另一个工具用 FFmpeg 输出可播放 MP4，不依赖桌面剪映自动导出 |
+
+Apple Silicon 上需 FFmpeg / ffprobe、Python 3 与 git。首次运行 `bash engine/install-macos.sh` 安装独立环境，约 5GB 模型权重另加运行依赖。之后只需 `"$HOME/Library/Application Support/Framefield/engine/venv/bin/python" engine/start.py`。模型下载和生成均发生在本地制作机。默认只监听回环地址：制作引擎 4188、ComfyUI 8188、llama.cpp 8093。退出启动程序会关闭它启动的服务；不会关闭之前存在的服务。工作数据在 `~/Library/Application Support/Framefield/engine/`，可用 `FRAMEFIELD_ENGINE_HOME` 更改。跨电脑打开草稿时可能需要在剪映中重连 ZIP 内 materials。输出是新草稿，不会修改用户已有草稿。
+
+**CLI：** `python3 engine/cli.py health`；`python3 engine/cli.py upload reference.mp4`；`python3 engine/cli.py image image.json --wait`。生图任务 JSON 示例：`{"prompt":"a single green citrus soda can on a cream shelf, soft daylight","ratio":"16:9","seed":42}`。视频任务需要另加 `image`（引擎生成或上传的素材 ID）、`seconds`。小尺寸连通性试跑可设 `quick:true`，不能用来判断正式画质。任务结果返回工作流 ID 和可下载的素材 ID。自动导演由 `plan` 和 `direct` 两个持久任务组成，UI 支持一键串联、刷新续查。
+
+连接其他 MCP 客户端：以本机 venv 的 python 为命令、`engine/jianying_mcp.py` 的绝对路径为参数，通过 stdio 执行 `initialize → tools/list → tools/call`。仅公开 `create_jianying_draft` 和 `render_preview`；参数为 `ratio`、`rows:[{asset,start,duration,caption}]`。asset 必须是已上传的素材 ID。云端 Key 仅供所选语言接口使用，不写入项目、任务或导出文件。
+
+**选型依据与边界：** [参考视频「非剪 5.0」](https://www.bilibili.com/video/BV1pRmUz2EvC/) 与[切镜实现](https://github.com/s840207702/feijian/blob/main/packages/core/lib/src/split/shot_detect.dart)展示了运动、闪白、叠化需要分别处理。本项目并未移植其 GPL 源码。[TransNet V2](https://github.com/soCzech/TransNetV2) 以 100 帧窗口、两侧各 25 帧上下文运行；ONNX 权重来自 [elya5 固定版本](https://huggingface.co/elya5/transnetv2/tree/e1cfcb717af91e41ffb84b5fd851505682c576ee)。渐变转场没有唯一正确帧，建议用「看切点前后」人工确认。其他来源：[ComfyUI](https://github.com/Comfy-Org/ComfyUI)、[AnimateDiff](https://huggingface.co/guoyww/animatediff)、[SD 1.5](https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive)、[Qwen2.5](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF)、[pyJianYingDraft](https://github.com/GuanYixuan/pyJianYingDraft)、[DeepSeek 接口](https://api-docs.deepseek.com/)。模型权重按各自的发布条件使用；仅浏览器切镜权重随网页发布。
+

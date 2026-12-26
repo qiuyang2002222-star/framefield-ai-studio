@@ -1,4 +1,4 @@
-import { MAX, observe, groupsFor, creative } from "./reel.js";
+import { MAX, observe, groupsFor, creative } from "./reel.js?rev=studio4";
 export async function reelArk(kind, p, { chat, structured, media, brief }) {
   const rs = p.rows,
     global = kind === "reel-structure";
@@ -15,7 +15,12 @@ export async function reelArk(kind, p, { chat, structured, media, brief }) {
   )
     throw Error("镜头证据清单无效。");
   const ids = rs.map((r) => r.id),
-    meta = { brief: brief(p.brief), speech: p.speech, rows: rs };
+    meta = {
+      brief: brief(p.brief),
+      speech: p.speech,
+      consistency: p.notes || "",
+      rows: rs,
+    };
   const send = async (system, input) =>
     structured(
       await chat(

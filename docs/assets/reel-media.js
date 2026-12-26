@@ -1,5 +1,5 @@
-import { getBlob, videoObject, eventOn } from "./files.js";
-import { segments } from "./reel.js";
+import { getBlob, videoObject, eventOn } from "./files.js?rev=studio4";
+import { segments } from "./reel.js?rev=studio4";
 const rel = (p) => new URL(p, import.meta.url).href;
 export async function sourceBlob(p) {
   const a =
@@ -52,13 +52,130 @@ async function withFF(blob, fn) {
     ff.terminate();
   }
 }
-export async function scan(blob, threshold = 0.24) {
+export async function neuralScan(blob, progress = () => {}, hybrid = true) {
+  const { v, stop } = await videoObject(blob);
+  const duration = v.duration;
+  stop();
+  segments(duration, []);
+  let audio = false;
+  progress("准备整片神经切镜…");
+  const frames = await withFF(blob, async (f) => {
+    f.on("log", ({ message }) => {
+      if (/Stream #.*Audio:/.test(message)) audio = true;
+    });
+    let prev = -1;
+    f.on("progress", ({ time }) => {
+      const n = Math.min(24, Math.floor((24 * time) / 1e6 / duration));
+      if (n > prev) {
+        prev = n;
+        progress(n + "% · 解码原片");
+      }
+    });
+    const rc = await f.exec(
+      [
+        "-i",
+        "source",
+        "-an",
+        "-vf",
+        "fps=25,scale=48:27:flags=area",
+        "-pix_fmt",
+        "rgb24",
+        "-f",
+        "rawvideo",
+        "rgb",
+      ],
+      300000,
+    );
+    if (rc !== 0) throw Error("原片解码失败");
+    return f.readFile("rgb");
+  });
+  const w = new Worker(rel("./scene-worker.js"), { type: "module" });
+  let timer;
+  try {
+    const peaks = await new Promise((yes, no) => {
+      timer = setTimeout(
+        () => no(Error("神经切镜超时，可尝试快速切镜")),
+        1200000,
+      );
+      w.onerror = (e) => no(Error(e.message || "切镜模型加载失败"));
+      w.onmessage = ({ data }) =>
+        data.msg
+          ? progress(data.msg)
+          : data.error
+            ? no(Error(data.error))
+            : yes(data.peaks);
+      w.postMessage({ frames, duration, hybrid }, [frames.buffer]);
+    });
+    return {
+      version: 1,
+      detector: hybrid ? "TransNet V2 + 稳定画面突变" : "TransNet V2",
+      duration,
+      threshold: 0.5,
+      peaks,
+      rows: segments(
+        duration,
+        peaks.map((x) => x.time),
+      ),
+      audio,
+      speech: audio ? "pending" : "无音轨",
+      cues: [],
+    };
+  } finally {
+    clearTimeout(timer);
+    w.terminate();
+  }
+}
+export async function cutClip(blob, r) {
+  return withFF(blob, async (f) => {
+    const rc = await f.exec(
+      [
+        "-hide_banner",
+        "-ss",
+        String(r.start),
+        "-i",
+        "source",
+        "-t",
+        String(r.end - r.start),
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a?",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-c:a",
+        "aac",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        "clip.mp4",
+      ],
+      250000,
+    );
+    if (rc !== 0) throw Error("此镜导出失败，请先检查原片能否解码。");
+    return new Blob([await f.readFile("clip.mp4")], { type: "video/mp4" });
+  });
+}
+export async function scan(blob, threshold = 0.24, progress = () => {}) {
   const { v, stop } = await videoObject(blob);
   const duration = v.duration;
   stop();
   segments(duration, []);
   return withFF(blob, async (ff) => {
     const cuts = [];
+    let last = -1;
+    ff.on("progress", (v) => {
+      const n = Math.min(
+        98,
+        Math.max(0, Math.floor((v.time / 1e6 / duration) * 100)),
+      );
+      if (n > last) {
+        last = n;
+        progress("FFmpeg 扫描 " + n + "% · " + duration.toFixed(1) + " 秒");
+      }
+    });
     let audio = false;
     ff.on("log", ({ message }) => {
       if (/Stream #.*Audio:/.test(message)) audio = true;

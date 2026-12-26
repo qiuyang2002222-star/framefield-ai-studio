@@ -3,7 +3,7 @@ export const repo =
 export const site =
   "https://qiuyang2002222-star.github.io/framefield-ai-studio/";
 export const nodeNames = ["参考拆解", "分镜脚本", "画面生成", "视频生成"];
-export const nodeTypes = ["VLM", "LLM", "T2I", "I2V"];
+export const nodeTypes = ["VLM", "LLM", "COMFY · T2I", "COMFY · I2V"];
 export const demoBrief = {
   brand: "ZEST!",
   product: "青柚气泡水",

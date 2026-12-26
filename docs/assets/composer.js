@@ -1,9 +1,17 @@
-import { types, agents, kind, minimum, assetKind, title } from "./projects.js";
-import { accept, allowed, ingest, dropBlob } from "./files.js";
-import { brief, media } from "./ark.js";
+import {
+  types,
+  agents,
+  kind,
+  minimum,
+  assetKind,
+  title,
+} from "./projects.js?rev=studio4";
+import { accept, allowed, ingest, dropBlob } from "./files.js?rev=studio4";
+import { brief, media } from "./ark.js?rev=studio4";
 export function openProjectEditor({
   p,
   fresh,
+  initialType = "remix",
   dialog,
   esc,
   field,
@@ -13,7 +21,7 @@ export function openProjectEditor({
 }) {
   const creating = fresh || p.mode === "demo",
     draft = fresh
-      ? { taskType: "remix", attachments: [], brief: { ratio: "9:16" } }
+      ? { taskType: initialType, attachments: [], brief: { ratio: "9:16" } }
       : p,
     b = draft.brief,
     originalAttachments = [...(draft.attachments || [])];

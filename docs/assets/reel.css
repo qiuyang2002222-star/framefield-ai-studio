@@ -30,6 +30,7 @@
   align-items: start;
 }
 .reellist {
+  scrollbar-gutter: stable;
   display: grid;
   gap: 5px;
   max-height: 70vh;
@@ -73,7 +74,30 @@
 .reelgrid .inspector {
   padding: 20px;
 }
+.reelright {
+  min-width: 0;
+}
+.reelright .shotmedia {
+  margin: 12px 0;
+}
+.reelgrid > aside {
+  position: sticky;
+  top: 12px;
+}
+.workbody:has(.source-review) .modehero {
+  padding: 10px 16px;
+}
+.workbody:has(.source-review) .modehero h2 {
+  font-size: 20px;
+  margin: 0;
+}
+.workbody:has(.source-review) .modehero .micro {
+  display: none;
+}
 @media (max-width: 760px) {
+  .reelgrid > aside {
+    position: static;
+  }
   .reelgrid {
     grid-template-columns: 1fr;
   }

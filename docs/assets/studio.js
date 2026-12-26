@@ -1,3 +1,21 @@
+import { attachReview } from "./review.js?rev=studio4";
+import {
+  engineLink,
+  connectedEngine,
+  capabilities,
+  trustedMedia,
+  mediaRun,
+  identity,
+  ENGINE,
+  fileURL,
+} from "./engine-client.js?rev=studio4";
+import {
+  directorDesk,
+  directAction,
+  directorInput,
+  restoreDirector,
+} from "./director-ui.js?rev=studio4";
+import { stages } from "./stages.js?rev=studio4";
 import {
   isReel,
   ready,
@@ -10,10 +28,10 @@ import {
   knowledge,
   MAX,
   stamp,
-} from "./reel.js";
-import { reelDesk, reelAction, reelForm } from "./reel-ui.js";
-import { quote } from "./video-budget.js";
-import { artwork } from "./art.js";
+} from "./reel.js?rev=studio4";
+import { reelDesk, reelAction, reelForm } from "./reel-ui.js?rev=studio4";
+import { quote } from "./video-budget.js?rev=studio4";
+import { artwork } from "./art.js?rev=studio4";
 import {
   repo,
   site,
@@ -23,8 +41,8 @@ import {
   nodeNames,
   nodeTypes,
   campaignDefaults,
-} from "./demo.js";
-import { zip } from "./zip.js";
+} from "./demo.js?rev=studio4";
+import { zip } from "./zip.js?rev=studio4";
 import {
   createArk,
   defaults,
@@ -32,14 +50,8 @@ import {
   modelFault,
   validateRoutes,
   brief as cleanBrief,
-} from "./ark.js?rev=reel-2";
-import {
-  presets,
-  quoteText,
-  remainingVideos,
-  PRICE_URL,
-  ACTIVATION_URL,
-} from "./video-budget.js";
+} from "./ark.js?rev=studio4";
+import { ACTIVATION_URL } from "./video-budget.js?rev=studio4";
 import {
   types,
   agents,
@@ -51,23 +63,25 @@ import {
   textNotes,
   minimum,
   manualNotes,
-} from "./projects.js?rev=20261226-economy";
-import { openProjectEditor } from "./composer.js";
+} from "./projects.js?rev=studio4";
+import { openProjectEditor } from "./composer.js?rev=studio4";
 import {
   referenceInput,
   getBlob,
   dropBlob,
   hydrateTask,
   unpackAttachments,
-} from "./files.js?rev=reel-2";
+} from "./files.js?rev=studio4";
 import {
   workbench,
   extras,
   callAgent,
   makeMaster,
   quality,
-} from "./workbench.js?rev=reel-2";
-import { produce } from "./flow.js?rev=reel-2";
+} from "./workbench.js?rev=studio4";
+import { produce } from "./flow.js?rev=studio4";
+let deepKey = "",
+  deepModel = "deepseek-v4-flash";
 let directRun = null,
   directSecret = "",
   directModels = { ...defaults },
@@ -130,6 +144,7 @@ let current = () => store.projects.find((p) => p.id === store.current),
   toastTimer = 0;
 const isDemo = () => current().mode === "demo",
   safemedia = (url, internal = false) => {
+    if (trustedMedia(url)) return url;
     if (
       internal &&
       /^\.\.\/assets\/(?:zest-reel|shot-0[123])\.(?:mp4|jpg)$/.test(url || "")
@@ -198,7 +213,9 @@ const filedl = (blob, name) => {
   setTimeout(() => URL.revokeObjectURL(u), 30000);
 };
 const bundle = (p) => ({
-  version: 3,
+  version: 4,
+  look: p.look,
+  director: p.director,
   ...(isReel(p) ? { reel: p.reel, kb: p.kb, legacyReel: p.legacyReel } : {}),
   taskType: projectKind(p),
   name: p.name || "",
@@ -228,33 +245,6 @@ function counts(p) {
   ];
 }
 const endpointConsole = "https://ark.volcengine.com/region:cn-beijing/endpoint";
-function activeVideo() {
-  return directRun
-    ? directModels.video
-    : health?.configured
-      ? health.models?.video
-      : directModels.video;
-}
-function budget(count = 1) {
-  return quoteText(activeVideo(), current().brief?.ratio, count);
-}
-function reelCost(p, shots) {
-  const n = shots.reduce((n, s) => n + genSeconds(s), 0),
-    q = quote(activeVideo(), p.brief.ratio);
-  if (!n) return "没有待提交的视频任务。";
-  return (
-    "待提交 " +
-    shots.length +
-    " 段，模型生成共 " +
-    n +
-    " 秒。" +
-    (q
-      ? "按首帧 480p 刊例价约 ¥" +
-        ((n * Number(q.unit)) / 5).toFixed(2) +
-        "（不含图片和分析，实际以账单为准）。"
-      : "自定义模型请自行核价。")
-  );
-}
 function reelHooks() {
   return {
     dialog,
@@ -311,22 +301,6 @@ function reelHooks() {
       };
     },
   };
-}
-function presetRows() {
-  return Object.entries(presets)
-    .map(
-      ([id, v]) =>
-        `<button type="button" class="btn light sm" data-video-preset="${esc(id)}">${esc(v.name)} · 480p</button>`,
-    )
-    .join(" ");
-}
-function formQuote(f) {
-  const box = f.querySelector("[data-video-quote]");
-  if (box)
-    box.textContent = quoteText(
-      f.elements.video.value.trim(),
-      current().brief.ratio,
-    );
 }
 async function manualAnalysis() {
   const p = current();
@@ -389,7 +363,7 @@ function render() {
   const dispatch = document.querySelector(
     ".projectactions [data-action='produce']",
   );
-  dispatch.hidden = projectKind(p) === "manual";
+  dispatch.hidden = ["manual", "director"].includes(projectKind(p));
   dispatch.textContent = p.master
     ? "▶ 查看成片"
     : isReel(p) && !p.reel
@@ -408,7 +382,30 @@ function render() {
         p.shots.length +
         " 条脚本"
       : (p.shots.length || 0) + " 镜头");
+  const mode = projectKind(p);
+  $("#modeTabs").innerHTML = Object.entries(types)
+    .sort(
+      ([a], [b]) =>
+        ["remix", "idea", "manual", "director"].indexOf(a) -
+        ["remix", "idea", "manual", "director"].indexOf(b),
+    )
+    .map(
+      ([k, t], i) =>
+        '<button role="tab" data-mode="' +
+        k +
+        '" aria-selected="' +
+        (mode === k) +
+        '" tabindex="' +
+        (mode === k ? 0 : -1) +
+        '"><small>0' +
+        (i + 1) +
+        "</small>" +
+        esc(t.name) +
+        "</button>",
+    )
+    .join("");
   $("#projects").innerHTML = store.projects
+    .filter((x) => projectKind(x) === mode)
     .map(
       (x) =>
         `<option value="${esc(x.id)}" ${x.id === p.id ? "selected" : ""}>${esc(projectTitle(x))}</option>`,
@@ -419,8 +416,10 @@ function render() {
     : health?.configured
       ? "方舟已配置"
       : health
-        ? "本地服务 · 待配密钥"
-        : "连接火山方舟 ↗";
+        ? "模型与运行设置"
+        : connectedEngine()
+          ? "制作引擎已连接"
+          : "模型与运行 ↗";
   $("#crumb").textContent = {
     desk: "工作台",
     library: "素材库",
@@ -435,14 +434,24 @@ function render() {
       : "") +
     errorNotice(p) +
     (tab === "desk"
-      ? projectKind(p) === "remix"
-        ? isReel(p)
-          ? reelDesk(p, step, sel, { esc, act })
-          : desk(p)
-        : workbench(p, sel, { esc, act })
+      ? stages(p, esc, busy) +
+        '<div class="subactions studio-shortcuts">' +
+        act("look", "统一人物与风格", "subtle") +
+        (isDemo() ? act("try-scene", "用示例片体验切镜", "btn light sm") : "") +
+        "</div>"
+      : "") +
+    (tab === "desk"
+      ? projectKind(p) === "director"
+        ? directorDesk(p, { esc, act })
+        : projectKind(p) === "remix"
+          ? isReel(p)
+            ? reelDesk(p, step, sel, { esc, act })
+            : desk(p)
+          : workbench(p, sel, { esc, act })
       : tab === "library"
         ? library(p) + extras(p, { esc, act })
         : delivery(p));
+  attachReview(p, sel);
   if (busy) {
     document
       .querySelectorAll(
@@ -468,10 +477,10 @@ function desk(p) {
     meta = [
       "参考素材",
       p.shots.length + " 个镜头",
-      n[2] + " / 3 张",
-      n[3] + " / 3 条",
+      n[2] + " / " + p.shots.length + " 张",
+      n[3] + " / " + p.shots.length + " 条",
     ];
-  return `<div class="workflow">${nodeNames.map((t, i) => `<button data-step="${i}" class="node ${i === step ? "sel" : ""}" aria-pressed="${i === step}"><span class="nstep">0${i + 1} / ${nodeTypes[i]}<strong>${n[i] ? (i > 1 && n[i] < 3 ? "进行中" : "已就绪") : "待运行"}</strong></span><b>${t}</b></button>`).join("")}</div><div class="deskgrid"><section class="panel"><div class="panhead"><b>镜头监看器</b><span class="micro">FRAME MONITOR / ${p.brief.ratio}</span></div><div class="preview">${!s ? '<div class="emptyart"><strong>等待第一张分镜</strong><small>从参考拆解开始制作</small></div>' : media(p, s, sel, "monitor")}${s?.video ? act("play", isDemo() ? "▶ 播放 15 秒样片" : "▶ 播放该镜头", "play") : ""}</div><div class="shothead"><strong>分镜时间线</strong><span class="micro">${p.shots.length ? "00:00 — 00:15" : "0 SHOTS"}</span></div><div class="shotlist">${p.shots.map((s, i) => `<button class="shotrow ${sel === i ? "active" : ""}" data-shot="${i}" aria-pressed="${sel === i}"><span class="thumb">${media(p, s, i, "t" + i)}</span><span><strong>${esc(s.title)}</strong><small>${s.id} / ${["开场钩子", "价值呈现", "行动号召"][i]}</small></span><span>${String(i * 5).padStart(2, "0")}s · 5s</span></button>`).join("") || '<p class="help">完成语言模型节点后，这里会出现三张可编辑的镜头卡。</p>'}</div></section><section class="panel"><div class="runcap"><span class="micro">NODE INSPECTOR / 0${step + 1}</span><span class="chip">${nodeTypes[step]}</span></div><div class="inspector"><div class="micro">${meta[step]}</div><h2>${nodeNames[step]}</h2>${inspect(p, s)}</div></section></div>`;
+  return `<div class="workflow">${nodeNames.map((t, i) => `<button data-step="${i}" class="node ${i === step ? "sel" : ""}" aria-pressed="${i === step}"><span class="nstep">0${i + 1} / ${nodeTypes[i]}<strong>${n[i] ? (i > 1 && n[i] < p.shots.length ? "进行中" : "已就绪") : "待运行"}</strong></span><b>${t}</b></button>`).join("")}</div><div class="deskgrid"><section class="panel"><div class="panhead"><b>镜头监看器</b><span class="micro">FRAME MONITOR / ${p.brief.ratio}</span></div><div class="preview">${!s ? '<div class="emptyart"><strong>等待第一张分镜</strong><small>从参考拆解开始制作</small></div>' : media(p, s, sel, "monitor")}${s?.video ? act("play", isDemo() ? "▶ 播放 15 秒样片" : "▶ 播放该镜头", "play") : ""}</div><div class="shothead"><strong>分镜时间线</strong><span class="micro">${p.shots.length ? "00:00 — " + stamp(p.shots.reduce((t, x) => t + cutSeconds(x), 0)) : "0 SHOTS"}</span></div><div class="shotlist">${p.shots.map((s, i) => `<button class="shotrow ${sel === i ? "active" : ""}" data-shot="${i}" aria-pressed="${sel === i}"><span class="thumb">${media(p, s, i, "t" + i)}</span><span><strong>${esc(s.title)}</strong><small>${s.id} / ${esc(s.purpose || "原创分镜")}</small></span><span>${stamp(p.shots.slice(0, i).reduce((t, x) => t + cutSeconds(x), 0))} · ${cutSeconds(s)}s</span></button>`).join("") || '<p class="help">完成语言模型节点后，这里会出现可编辑的镜头卡。</p>'}</div></section><section class="panel"><div class="runcap"><span class="micro">NODE INSPECTOR / 0${step + 1}</span><span class="chip">${nodeTypes[step]}</span></div><div class="inspector"><div class="micro">${meta[step]}</div><h2>${nodeNames[step]}</h2>${inspect(p, s)}</div></section></div>`;
 }
 function inspect(p, s) {
   const sub =
@@ -495,10 +504,10 @@ function inspect(p, s) {
         : '<div class="note">先填写简报并添加一张参考图或一条参考视频，再运行 VLM。</div>'
     }<div class="subactions">${isDemo() ? act("go-script", "查看分镜 →", "btn purple sm") : act("run", "运行参考拆解", "btn purple sm")}${sub}</div>`;
   if (step === 1)
-    return `<p>三个镜头分别承接注意力、产品价值与行动号召。</p>${s ? `<div class="detail"><b>${s.id} · ${esc(s.title)}</b><p>${esc(s.visual)}</p></div><div class="detail"><b>口播文案</b><p>${esc(s.voice)}</p></div><div class="detail"><b>运镜</b><p>${esc(s.motion)}</p></div>` : '<div class="note">先完成参考拆解，语言模型将据此产出三镜头原创脚本。</div>'}<div class="subactions">${s ? act("editshot", "编辑当前镜头", "btn light sm") : ""}${isDemo() ? act("go-image", "查看关键帧 →", "btn purple sm") : act("run", s ? "重新生成分镜" : "生成分镜脚本", "btn purple sm")}</div>`;
+    return `<p>按创作目标安排镜头用途、动作、口播和衔接。</p>${s ? `<div class="detail"><b>${s.id} · ${esc(s.title)}</b><p>${esc(s.visual)}</p></div><div class="detail"><b>口播文案</b><p>${esc(s.voice)}</p></div><div class="detail"><b>运镜</b><p>${esc(s.motion)}</p></div>` : '<div class="note">先完成参考拆解，语言模型将据此产出原创分镜脚本。</div>'}<div class="subactions">${s ? act("editshot", "编辑当前镜头", "btn light sm") : ""}${isDemo() ? act("go-image", "查看关键帧 →", "btn purple sm") : act("run", s ? "重新生成分镜" : "生成分镜脚本", "btn purple sm")}</div>`;
   if (step === 2)
-    return `<p>以选中镜头的画面描述为提示词，生成适合投放比例的品牌关键帧。</p>${s ? `<div class="detail"><b>${s.id} · 画面提示词</b><p>${esc(s.visual)}</p></div>` : ""}${isDemo() ? '<div class="note">此案例使用工作室原创矢量关键帧；新项目会实际调用 Seedream。</div>' : ""}<div class="subactions">${s?.image ? act("still", "查看关键帧") : ""}${isDemo() ? act("go-video", "查看视频 →", "btn purple sm") : act("run", "生成此镜头画面", "btn purple sm")}</div>`;
-  return `<p>以上一步的关键帧为首帧，生成 5 秒视频。任务号会保存在当前项目，可稍后查询。</p>${s ? `<div class="detail"><b>镜头运动</b><p>${esc(s.motion)}</p></div>` : ""}${s?.task ? `<div class="clipstatus">任务：${esc(s.task)}<br>状态：${esc(s.status || "queued")}</div>` : ""}${isDemo() ? '<div class="note">演示片由关键帧运镜合成，无方舟调用费用。</div>' : ""}<div class="subactions">${s?.video ? act("clip", "▶ 播放片段") : ""}${isDemo() ? act("to-delivery", "去投放台 →", "btn purple sm") : s?.task && !s.video && !["failed", "expired", "cancelled", "canceled"].includes(s.status) ? act("status", "刷新任务状态", "btn purple sm") : act("run", "提交视频任务", "btn purple sm")}</div>`;
+    return `<p>以选中镜头的画面描述为提示词，生成适合投放比例的品牌关键帧。</p>${s ? `<div class="detail"><b>${s.id} · 画面提示词</b><p>${esc(s.visual)}</p></div>` : ""}${isDemo() ? '<div class="note">此案例使用工作室原创关键帧；新项目由本机 ComfyUI 生成。</div>' : ""}<div class="subactions">${s?.image ? act("still", "查看关键帧") : ""}${isDemo() ? act("go-video", "查看视频 →", "btn purple sm") : act("run", "生成此镜头画面", "btn purple sm")}</div>`;
+  return `<p>以上一步的关键帧为首帧，按本镜目标时长生成视频。任务号会保存在当前项目，可稍后查询。</p>${s ? `<div class="detail"><b>镜头运动</b><p>${esc(s.motion)}</p></div>` : ""}${s?.task ? `<div class="clipstatus">任务：${esc(s.task)}<br>状态：${esc(s.status || "queued")}</div>` : ""}${isDemo() ? '<div class="note">演示片由关键帧运镜合成，无方舟调用费用。</div>' : ""}<div class="subactions">${s?.video ? act("clip", "▶ 播放片段") : ""}${isDemo() ? act("to-delivery", "去投放台 →", "btn purple sm") : s?.task && !s.video && !["failed", "expired", "cancelled", "canceled"].includes(s.status) ? act("status", "刷新任务状态", "btn purple sm") : act("run", "提交视频任务", "btn purple sm")}</div>`;
 }
 function library(p) {
   return `<div class="sectiontitle"><div><div class="micro">ASSET LIBRARY</div><h2>项目素材库</h2></div>${act("import", "导入任务 / 云端结果")}</div><div class="assetgrid">${p.shots.map((s, i) => `<article class="panel assetcard"><div class="preview">${media(p, s, i, "lib" + i)}</div><div class="assetinfo"><div class="assetcap"><span>${esc(s.id)} / ${genSeconds(s)} SEC</span><span>${s.video ? "视频就绪" : s.image ? "关键帧就绪" : "待制作"}</span></div><h3>${esc(s.title)}</h3><p>${esc(s.voice)}</p><div class="subactions">${s.image ? act("still", "查看画面", "btn light sm", `data-index="${i}"`) : ""}${s.video ? act("clip", "播放视频", "btn purple sm", `data-index="${i}"`) : ""}</div></div></article>`).join("") || '<div class="panel blank"><h2>暂无素材</h2><p>完成分镜、画面或视频节点后，素材会自动归入当前项目。</p></div>'}</div>`;
@@ -523,6 +532,7 @@ function openBrief(fresh = false) {
   openProjectEditor({
     p: origin,
     fresh,
+    initialType: projectKind(origin),
     dialog,
     esc,
     field,
@@ -572,6 +582,64 @@ function openBrief(fresh = false) {
     },
   });
 }
+function switchMode(k) {
+  if (!Object.hasOwn(types, k) || busy) return;
+  store.lastModes ??= {};
+  store.lastModes[projectKind(current())] = current().id;
+  let p =
+    store.projects.find(
+      (p) => p.id === store.lastModes[k] && projectKind(p) === k,
+    ) ||
+    store.projects
+      .slice()
+      .reverse()
+      .find((p) => projectKind(p) === k);
+  if (!p) {
+    p = newLive(cleanBrief({}), "", "image");
+    p.taskType = k;
+    p.name = types[k].name + "工作区";
+    p.agent = "script";
+    p.attachments = [];
+  }
+  store.current = p.id;
+  tab = "desk";
+  sel = step = 0;
+  save();
+  render();
+}
+const directorHooks = () => ({
+  ...reelHooks(),
+  credentials: (k) =>
+    k === "deepseek"
+      ? { key: deepKey, model: deepModel }
+      : k === "ark"
+        ? { key: directSecret, model: directModels.llm }
+        : {},
+  progress: (m) => {
+    busy = m;
+    render();
+  },
+});
+async function engineReady(kind) {
+  try {
+    if (!connectedEngine()) await engineLink();
+    if (
+      kind &&
+      ["image", "video"].includes(kind) &&
+      !capabilities()?.comfy?.[kind]
+    )
+      throw Error(
+        "本机 " +
+          (kind === "image" ? "SD 1.5" : "AnimateDiff") +
+          " 未就绪，请在设置中检查引擎。",
+      );
+    return true;
+  } catch (e) {
+    await connect();
+    showErr(e.message);
+    return false;
+  }
+}
 function editShot() {
   const s = current().shots[sel];
   if (!s) return;
@@ -591,7 +659,13 @@ function editShot() {
                 "}}</button>",
             )
             .join(" ")
-        : ""
+        : isDemo()
+          ? ""
+          : field("purpose", "本镜用途", s.purpose || "") +
+            field("script", "镜头调度与衔接", s.script || "", { area: true }) +
+            field("duration", "生成时长（秒）", cutSeconds(s), {
+              type: "number",
+            })
     }${field("visual", "画面描述 / 文生图提示词", s.visual, { area: true, req: projectKind(current()) !== "manual" })}${field("voice", isReel(current()) ? "复刻口播（纯画面可留空）" : "口播文案", s.voice, { area: true, req: !isReel(current()) && projectKind(current()) !== "manual" })}${field("motion", "运镜 / 图生视频提示词", s.motion, { area: true, req: projectKind(current()) !== "manual" })}${select("effectLabel", "剪辑效果", effects[fx(s.effect)], Object.values(effects))}<p>${isDemo() ? "示例素材固定；改动的脚本会随投放包导出。" : "修改画面或运镜后，受影响的下游素材将标为待重新生成。"}</p><div class="formerror"></div><div><button class="btn purple sm">保存镜头</button></div></form>`,
   );
 }
@@ -628,37 +702,22 @@ async function connect(focusSlot = "") {
     );
     return;
   }
-  let tpl = "";
-  try {
-    const r = await fetch("../creative-run.yml");
-    if (r.ok) tpl = await r.text();
-  } catch {}
-  const install =
-    repo +
-    "/new/main?filename=.github%2Fworkflows%2Fcreative-run.yml&value=" +
-    encodeURIComponent(tpl);
+  const caps = capabilities();
   dialog(
     "模型与运行设置",
-    `<h3>个人直连 · 本次会话</h3>
-     <p>输入你自己的方舟 API Key，直接在此网页制作。Key 仅保留在页面内存，随请求发送至 <code>ark.cn-beijing.volces.com</code>；刷新或断开即清除。GitHub、项目文件与导出的投放包均不会收到它。</p>
-     ${directRun ? `<div class="note">当前会话已连接。修改模型时可沿用现有 Key。${act("disconnect", "断开并清除 Key", "subtle")}</div>` : ""}
-     <form class="fields" id="directForm"><label>${directRun ? "更换方舟 API Key（选填）" : "方舟 API Key"}<input name="key" type="password" autocomplete="off" spellcheck="false" ${directRun ? "" : "required"} placeholder="${directRun ? "留空沿用本次会话的 Key" : "仅在自己的设备上输入"}"></label><details ${focusSlot || directRun ? "open" : ""}><summary>模型与接入点 · 北京区</summary><div class="fields"><p class="help">如需开通模型，前往 ${link(ACTIVATION_URL, "方舟开通管理")}，以当前 Key 所属账号的状态为准。也可从 ${link(endpointConsole, "方舟在线推理")} 复制同一项目中具有相应能力的接入点 ID。</p>${Object.entries(
-       directModels,
-     )
-       .map(([k, v]) =>
-         field(k, (k === focusSlot ? "本次需核对 · " : "") + labels[k], v, {
-           req: true,
-           max: 160,
-         }),
-       )
-       .join(
-         "",
-       )}${focusSlot === "vlm" ? '<label><span><input type="checkbox" name="useVisionForScript" style="width:auto"> 同时用于分镜和提示词（需支持文本生成）</span></label>' : ""}<div class="detail"><b>视频省钱预设</b><div class="subactions">${presetRows()}</div><p data-video-quote>${esc(quoteText(directModels.video, p.brief.ratio))}</p>${link(PRICE_URL, "查看公示价格")}</div></div></details><div class="formerror" role="alert"></div><div><button class="btn purple sm">${directRun ? "保存模型设置" : "启用本次直连"}</button> ${link("https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey", "方舟密钥管理")}</div></form>
-     <p>示例素材免费浏览。点击「整案生成」后会先显示本次调用范围，再按你账户的用量计费。</p>
-     ${health?.configured ? '<details><summary>使用私有服务端已有密钥</summary><form class="fields" id="accessForm"><label>工作台口令<input type="password" name="access" autocomplete="off" required></label><div><button class="btn light sm">连接私有服务</button></div></form></details>' : ""}
-     <details><summary>后台长任务 / GitHub Actions</summary><p>在 ${link(secrets, "仓库 Secrets")} 添加 ARK_API_KEY；若仓库还没有工作流，先 ${link(install, "安装工作流")} 并提交。复制任务 JSON，前往 ${link(repo + "/actions", "Actions")} 的 Framefield creative production → Run workflow 粘贴。云任务可以关闭页面，完成后下载三段视频、合片、字幕与项目文件。公开仓库请仅使用可公开的简报。</p></details>
-     <div class="subactions">${act("copyjob", "复制任务 JSON")}${act("downloadjob", "下载任务单")}${act("import", "导入任务 / 结果")}</div>
-     <details><summary>私有部署 / GitHub Codespaces</summary><p>将 ARK_API_KEY 与 STUDIO_ACCESS_TOKEN 配入 ${link("https://github.com/settings/codespaces", "Codespaces Secrets")}；${link(cloud, "打开本仓库私有 Codespace")}，从 Ports 进入 4173。也可在本机运行 Node 服务。</p></details>`,
+    `<section class="engine-summary"><b>本机制作引擎</b><p>图像用 SD 1.5，视频用 AnimateDiff；剪辑和剪映草稿也在制作机完成。</p><p>${caps ? ["ComfyUI：" + (caps.comfy.service ? "在线" : "未启动"), "生图：" + (caps.comfy.image ? "就绪" : "缺权重"), "视频：" + (caps.comfy.video ? "就绪" : "缺节点或权重"), "TransNet：" + (caps.scene ? "就绪" : "未安装"), "本机导演：" + (caps.localPlanner ? "就绪" : "未启动")].join(" · ") : "尚未连接制作机"}</p></section>
+  <form class="engine-form" id="engineForm"><label>本机连接码（使用本机中台时免填）<input type="password" name="code" autocomplete="off"></label><div class="subactions"><button class="btn purple sm">连接 / 检查引擎</button><a href="${ENGINE}/pair" target="_blank" rel="noreferrer" class="link">获取本机连接码 ↗</a><a href="${ENGINE}/studio/" target="_blank" rel="noreferrer" class="link">打开本机中台 ↗</a></div><div class="formerror"></div></form><hr>
+  <details ${focusSlot ? "open" : ""}><summary>方舟 · 仅用于视觉理解、脚本和规划</summary><form class="fields" id="directForm"><label>方舟 API Key<input type="password" autocomplete="off" name="key" placeholder="${directSecret ? "留空沿用本次连接" : "只保存在本次会话"}"></label>${Object.entries(
+    directModels,
+  )
+    .filter(([k]) => ["llm", "vlm"].includes(k))
+    .map(([k, v]) => field(k, labels[k], v))
+    .join(
+      "",
+    )}<button class="btn purple sm">启用本次直连</button><div class="formerror"></div></form>${directRun ? act("disconnect", "断开方舟", "subtle") : ""}</details>
+  <details><summary>DeepSeek · 导演规划</summary><form id="deepForm" class="fields"><label>DeepSeek API Key<input name="secret" type="password" autocomplete="off"></label>${field("model", "规划模型", deepModel)}<small>仅在选择 DeepSeek 规划时，由本机引擎转发至 api.deepseek.com，不写入任务或日志。</small><button class="btn light sm">保存本次规划连接</button><div class="formerror"></div></form></details>
+  ${health?.configured ? '<form id="accessForm" class="fields"><label>私有语言服务口令<input name="access" type="password"></label><button>连接私有服务</button></form>' : ""}
+  <div class="subactions">${act("downloadjob", "下载任务单")}${act("import", "导入任务 / 结果")}</div><small>未安装引擎？${link(repo + "/blob/main/engine/README.md", "安装与启动说明")}。公开站点仍可直接切镜、审片与导出片段。</small>`,
   );
 }
 function newLive(b, ref, type, campaign) {
@@ -685,6 +744,45 @@ async function submit(ev) {
     d = Object.fromEntries(fd),
     p = current();
   try {
+    if (f.id === "lookForm") {
+      const seed = Number(d.seed);
+      if (!Number.isSafeInteger(seed) || seed < 0 || seed > 2147483647)
+        throw Error("种子需是 0–2147483647 的整数");
+      p.look = {
+        subject: String(d.subject || ""),
+        style: String(d.style || ""),
+        seed,
+        anchor: d.anchor === "on",
+        anchorId:
+          (p.attachments || []).find(
+            (a) => a.id === d.anchorId && a.kind === "image",
+          )?.id || "",
+      };
+      save();
+      close();
+      render();
+      tell("已保存，将用于后续生成");
+      return;
+    }
+    if (f.id === "engineForm") {
+      try {
+        await engineLink(d.code);
+        await connect();
+        tell("已读取模型与节点状态");
+      } catch (e) {
+        f.querySelector(".formerror").textContent = e.message;
+      }
+      return;
+    }
+    if (f.id === "deepForm") {
+      if (!String(d.secret || deepKey).trim() || !String(d.model).trim())
+        throw Error("请填写 Key 和模型");
+      deepKey = String(d.secret || deepKey).trim();
+      deepModel = String(d.model).trim();
+      close();
+      tell("已保存 DeepSeek 本次连接");
+      return;
+    }
     if (f.id.startsWith("reel")) {
       await reelForm(f, p, sel, reelHooks());
       return;
@@ -692,7 +790,14 @@ async function submit(ev) {
     if (f.id === "shotForm") {
       const s = p.shots[sel],
         img = s.visual !== d.visual,
-        vid = s.motion !== d.motion;
+        vid =
+          s.motion !== d.motion ||
+          (d.duration !== undefined && Number(d.duration) !== cutSeconds(s));
+      if (d.duration !== undefined) {
+        d.duration = Number(d.duration);
+        if (!(d.duration >= 1 && d.duration <= 15))
+          throw Error("生成时长请填写 1–15 秒。");
+      }
       if (!isDemo() && (img || vid)) {
         if (img) delete s.image;
         delete s.video;
@@ -750,6 +855,7 @@ async function submit(ev) {
         throw Error("请输入完整的方舟 API Key。");
       const changed = !!directRun;
       const routes = validateRoutes({
+        ...defaults,
         ...d,
         llm: d.useVisionForScript === "on" ? d.vlm : d.llm,
       });
@@ -833,11 +939,19 @@ async function submit(ev) {
               String(s[k] || "").slice(0, 1800),
             ]),
           ),
-          ...(linked ? linked[i] : {}),
+          ...(linked
+            ? linked[i]
+            : {
+                script: String(s.script || "").slice(0, 1800),
+                purpose: String(s.purpose || "").slice(0, 160),
+                duration: Math.max(1, Math.min(15, +s.duration || 5)),
+              }),
           effect: fx(s.effect),
           image: safemedia(s.image),
           video: safemedia(s.video),
-          task: /^[\w-]{1,180}$/.test(s.task || "") ? s.task : undefined,
+          task: /^(?:cf:)?[\w-]{1,180}$/.test(s.task || "")
+            ? s.task
+            : undefined,
           status: String(s.status || "").slice(0, 40),
         };
       });
@@ -867,6 +981,11 @@ async function submit(ev) {
         q = newLive(cfg.brief, ref, cfg.mediaType);
         Object.assign(q, cfg, {
           shots,
+          look: j.look && typeof j.look === "object" ? identity(j) : undefined,
+          director:
+            t === "director" && j.director
+              ? restoreDirector(j.director)
+              : undefined,
           inputs: Object.fromEntries(
             Object.keys(agents).map((k) => [
               k,
@@ -914,6 +1033,31 @@ async function invoke(kind, body) {
   const via = directRun ? "direct" : "server",
     p = current();
   try {
+    if (["image", "video", "status"].includes(kind))
+      return await mediaRun(
+        p,
+        kind,
+        body,
+        (m) => {
+          busy = m;
+          render();
+        },
+        save,
+      );
+    const look = identity(p);
+    body = {
+      ...body,
+      notes: [
+        body.notes,
+        "全片统一主体：" +
+          look.subject +
+          "；视觉基调：" +
+          look.style +
+          "。画面与运动提示词使用适合 SD 1.5 的英文，字幕/口播为中文。",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    };
     if (directRun) return await directRun(kind, body);
     const r = await fetch("/api/" + kind, {
       method: "POST",
@@ -969,13 +1113,14 @@ async function runAll() {
   }
   if (projectKind(p) === "manual") return tell("请选择一个 Agent 工位");
   const generated = p.shots.length > 0 && p.shots.every((s) => s.video);
-  if (!generated || isDemo()) {
+  if (!p.shots.length || isDemo()) {
     if (!directRun && (!health?.configured || !access)) return connect();
   }
+  if ((!generated || isDemo()) && !(await engineReady("video"))) return;
   if (!isDemo() && projectKind(p) !== "idea" && !isReel(p) && generated) {
     tab = "delivery";
     render();
-    return tell("三个镜头均已完成，可直接导出投放包");
+    return tell("全部镜头均已完成，可直接导出投放包");
   }
   if (
     !confirm(
@@ -986,15 +1131,10 @@ async function runAll() {
           p.shots.filter((s) => !s.image).length +
           " 张图。"
         : projectKind(p) === "idea"
-          ? "从创意自动制作：1 次脚本与分镜、最多 3 张图、3 段视频，最后在浏览器烘焙特效、字幕与成片。"
-          : "按参考素材制作：最多 1 次拆解、1 次分镜、3 张图、3 段视频。") +
+          ? "从创意自动制作：脚本规划 2–8 镜，每镜生成一张图和一段视频，最后在浏览器烘焙特效、字幕与成片。"
+          : "按参考素材制作：视觉拆解与语言分镜，每镜生成一张图和一段视频。") +
         "只运行未完成步骤。" +
-        (isReel(p)
-          ? reelCost(
-              p,
-              p.shots.filter((s) => !s.video && !s.task && !s.uncertain),
-            )
-          : budget(remainingVideos(p))) +
+        " 图像和视频仅调用本机 ComfyUI。" +
         " 请保持页面可见，可暂停续跑。",
     )
   )
@@ -1068,7 +1208,9 @@ async function runNode(status = false) {
       return tell(e.message);
     }
   }
-  if (!directRun && (!health?.configured || !access)) return connect();
+  if (["image", "video", "status"].includes(kind)) {
+    if (!(await engineReady(kind))) return;
+  } else if (!directRun && (!health?.configured || !access)) return connect();
   if (kind === "script" && !p.analysis) return tell("请先完成参考拆解");
   if (["image", "video", "status"].includes(kind) && !s)
     return tell("请先生成分镜");
@@ -1076,13 +1218,18 @@ async function runNode(status = false) {
   if (!status) {
     const msg = {
       analyze: "运行 VLM 分析参考素材",
-      script: "生成三个原创镜头",
+      script: "按简报规划原创镜头",
       image: "生成当前镜头的一张关键帧",
-      video: isReel(p)
-        ? reelCost(p, [s])
-        : "提交一个 5 秒视频任务。" + budget(),
+      video: "提交当前镜头的本机 AnimateDiff 任务",
     }[kind];
-    if (!confirm(msg + "？将调用你的方舟账户，替换该节点及其下游结果。"))
+    if (
+      !confirm(
+        msg +
+          (["image", "video"].includes(kind)
+            ? "？由本机 ComfyUI 执行，更新对应素材。"
+            : "？将调用方舟语言模型。"),
+      )
+    )
       return;
   }
   const body = {
@@ -1357,7 +1504,7 @@ async function exportPack() {
         "Framefield 广告投放包\n" +
           (isDemo()
             ? "演示来源：工作室原创矢量设计与关键帧动效。"
-            : "生产来源：火山方舟。产物链接可能过期，请及时归档。") +
+            : "语言理解与规划：所选语言模型；新图像和视频：本机 ComfyUI。请及时归档。") +
           "\n请按平台要求核对画幅、文案、权利与落地页，手动上传并审核。投放计划不会自动花费预算。\n素材是否已嵌入见 manifest.json 的 assets；实际计划为已保存版本。",
       ],
     );
@@ -1407,7 +1554,9 @@ async function handleExtra(action, b) {
       const message = await callAgent(p, sel, {
         invoke,
         authorize: async (op, replace) => {
-          if (!directRun && (!health?.configured || !access)) {
+          if (["image", "video", "status"].includes(op)) {
+            if (!(await engineReady(op))) return false;
+          } else if (!directRun && (!health?.configured || !access)) {
             await connect();
             return false;
           }
@@ -1417,8 +1566,9 @@ async function handleExtra(action, b) {
               (replace ? "将替换当前结果及其下游素材。" : "") +
                 "运行 " +
                 agents[p.agent || "script"][0] +
-                " 将调用你的方舟账户。" +
-                (op === "video" ? budget() : "") +
+                (["image", "video"].includes(op)
+                  ? " 将运行本机 ComfyUI。"
+                  : " 将调用方舟语言模型。") +
                 "继续吗？",
             )
           )
@@ -1489,8 +1639,22 @@ document.addEventListener("focusin", (e) => {
 });
 document.addEventListener("submit", submit);
 document.addEventListener("input", (e) => {
-  if (e.target.name === "video" && e.target.form?.id === "directForm")
-    formQuote(e.target.form);
+  if (e.target.id.startsWith("director") && !busy)
+    directorInput(e, current(), save);
+});
+document.querySelector("#modeTabs").addEventListener("keydown", (e) => {
+  const keys = ["remix", "idea", "manual", "director"];
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  e.preventDefault();
+  let n = keys.indexOf(projectKind(current()));
+  n =
+    e.key === "Home"
+      ? 0
+      : e.key === "End"
+        ? 3
+        : (n + (e.key === "ArrowLeft" ? 3 : 1)) % 4;
+  switchMode(keys[n]);
+  document.querySelector('[data-mode="' + keys[n] + '"]').focus();
 });
 $("#projects").onchange = (e) => {
   if (busy) return;
@@ -1513,14 +1677,9 @@ document.addEventListener("click", async (ev) => {
     el.focus();
     return;
   }
-  const preset = ev.target.closest("[data-video-preset]");
-  if (
-    preset &&
-    preset.form?.id === "directForm" &&
-    Object.hasOwn(presets, preset.dataset.videoPreset)
-  ) {
-    preset.form.elements.video.value = preset.dataset.videoPreset;
-    formQuote(preset.form);
+  const mode = ev.target.closest("[data-mode]");
+  if (mode) {
+    switchMode(mode.dataset.mode);
     return;
   }
   if (ev.target.closest("#pauseBatch")) {
@@ -1557,6 +1716,74 @@ document.addEventListener("click", async (ev) => {
   }
   if (b.dataset.index !== undefined) sel = +b.dataset.index;
   const a = b.dataset.action;
+  if (a.startsWith("dir-")) {
+    try {
+      await directAction(a.slice(4), current(), directorHooks());
+    } catch (e) {
+      current().note = e.message;
+      busy = "";
+      save();
+      render();
+    }
+    return;
+  }
+  if (a === "look") {
+    const l = identity(current());
+    dialog(
+      "全片一致性设置",
+      '<form id="lookForm" class="fields">' +
+        field("subject", "固定人物 / 产品特征", l.subject, { area: true }) +
+        field("style", "统一画风、光线、色板（SD 1.5 推荐英文）", l.style, {
+          area: true,
+        }) +
+        field("seed", "固定生成种子", l.seed, { type: "number" }) +
+        '<label>全片参考图<select name="anchorId"><option value="">自动沿用已有关键帧</option>' +
+        (current().attachments || [])
+          .filter((a) => a.kind === "image")
+          .map(
+            (a) =>
+              '<option value="' +
+              esc(a.id) +
+              '" ' +
+              (a.id === l.anchorId ? "selected" : "") +
+              ">" +
+              esc(a.name) +
+              "</option>",
+          )
+          .join("") +
+        "</select></label>" +
+        '<label><span><input type="checkbox" name="anchor" ' +
+        (l.anchor ? "checked" : "") +
+        '> 后续镜头以已有关键帧作视觉参考</span></label><small>设置只影响后续生成；已有素材保留。参考首帧能降低漂移，不能保证人物完全一致。</small><div class="formerror"></div><button class="btn purple sm">保存一致性设置</button></form>',
+    );
+    return;
+  }
+  if (a === "try-scene") {
+    try {
+      const res = await fetch(base + "zest-reel.mp4");
+      if (!res.ok) throw Error("示例原片不可用");
+      const { ingest } = await import("./files.js?rev=studio4");
+      const files = await ingest([
+        new File([await res.blob()], "ZEST-15秒审片示例.mp4", {
+          type: "video/mp4",
+        }),
+      ]);
+      const p = newLive(copy(demoBrief), "", "video");
+      Object.assign(p, {
+        taskType: "remix",
+        name: "ZEST · 原片审片",
+        attachments: files,
+        primaryId: files[0].id,
+      });
+      step = sel = 0;
+      save();
+      render();
+      await reelAction("scan", p, 0, reelHooks());
+    } catch (e) {
+      tell(e.message);
+    }
+    return;
+  }
   if (a.startsWith("reel-")) {
     try {
       await reelAction(a.slice(5), current(), sel, reelHooks());
@@ -1567,7 +1794,7 @@ document.addEventListener("click", async (ev) => {
   }
   if (a === "addshot") {
     const p = current();
-    if (projectKind(p) !== "manual" || p.shots.length >= 3) return;
+    if (projectKind(p) !== "manual" || p.shots.length >= 30) return;
     sel = p.shots.length;
     p.shots.push({
       id: "S0" + (sel + 1),
@@ -1644,10 +1871,16 @@ document.addEventListener("click", async (ev) => {
   } else if (a === "import")
     dialog(
       "导入项目",
-      `<form class="fields" id="importForm"><p>从另一个工作台导入任务单，或选择云任务产物中的 result.json。视频和图片地址由方舟提供，有效期内可预览，永久归档文件请保留在本地。</p><label>选择 JSON 文件<input type="file" name="file" accept=".json,application/json" required></label><div class="formerror"></div><div><button class="btn purple sm">导入为新项目</button></div></form>`,
+      `<form class="fields" id="importForm"><p>从另一个工作台导入任务单，或选择云任务产物中的 result.json。本机生成素材由制作机保存；跨设备迁移请同时保留原始媒体。</p><label>选择 JSON 文件<input type="file" name="file" accept=".json,application/json" required></label><div class="formerror"></div><div><button class="btn purple sm">导入为新项目</button></div></form>`,
     );
 });
-render();
+const landingMode = new URLSearchParams(location.search).get("mode");
+if (Object.hasOwn(types, landingMode)) switchMode(landingMode);
+else render();
+if (location.port === "4188")
+  engineLink()
+    .then(() => render())
+    .catch(() => {});
 if (!location.hostname.endsWith(".github.io"))
   fetch("/api/health", { signal: AbortSignal.timeout(4500) })
     .then((r) => r.json())

@@ -10,55 +10,24 @@ import { zip } from "../docs/assets/zip.js";
 const wrap = (x) => ({
   choices: [{ message: { content: JSON.stringify(x) } }],
 });
-test("四节点交接：参考图片 → 三镜头 → 指定比例关键帧 → 首帧视频任务 → 查询成片", async () => {
-  const calls = [],
-    answers = [
-      wrap(analysis),
-      wrap({ shots }),
-      { data: [{ url: "https://assets.example.com/frame.jpg" }] },
-      { id: "task-unit" },
-      {
-        status: "succeeded",
-        content: { video_url: "https://assets.example.com/clip.mp4" },
-      },
-    ];
-  const run = createArk(
-    {
-      ARK_API_KEY: "unit-test",
-      ARK_VLM_MODEL: "ep-unit-vision",
-      ARK_VIDEO_MODEL: "ep-unit-video",
-    },
-    async (url, req) => {
-      calls.push([url, req.method, req.body ? JSON.parse(req.body) : null]);
-      return Response.json(answers.shift());
-    },
-  );
+test("参考图与原创脚本仅请求聊天接口；媒体交给本机", async () => {
+  const calls = [];
+  const run = createArk({ ARK_API_KEY: "fixture" }, async (u, r) => {
+    calls.push(u);
+    return Response.json(wrap(calls.length === 1 ? analysis : { shots }));
+  });
   const a = await run("analyze", {
-      brief,
-      mediaType: "image",
-      reference: "https://assets.example.com/ref.jpg",
-    }),
-    script = await run("script", { brief, analysis: a }),
-    image = await run("image", { brief, shot: script.shots[1] }),
-    job = await run("video", {
-      brief,
-      shot: script.shots[1],
-      image: image.url,
-    }),
-    done = await run("status", job);
-  assert.equal(calls[0][2].messages[1].content[0].type, "image_url");
-  assert.equal(calls[0][2].model, "ep-unit-vision");
-  assert.equal(script.shots[2].id, "S03");
-  assert.equal(calls[2][2].size, "2560x1440");
-  assert.equal(calls[3][2].content[1].role, "first_frame");
-  assert.equal(calls[3][2].content[1].image_url.url, image.url);
-  assert.equal(calls[3][2].model, "ep-unit-video");
-  assert.deepEqual(calls[4], [
-    BASE + "/contents/generations/tasks/task-unit",
-    "GET",
-    null,
+    brief,
+    reference: "https://example.com/img.jpg",
+    mediaType: "image",
+  });
+  assert.equal((await run("script", { brief, analysis: a })).shots.length, 3);
+  for (const k of ["image", "video", "status"])
+    await assert.rejects(run(k, {}), /ComfyUI/);
+  assert.deepEqual(calls, [
+    BASE + "/chat/completions",
+    BASE + "/chat/completions",
   ]);
-  assert.equal(done.url, "https://assets.example.com/clip.mp4");
 });
 test("缺少密钥、无效参考和异常模型响应都不生成伪结果", async () => {
   let sent = 0;
@@ -79,12 +48,12 @@ test("缺少密钥、无效参考和异常模型响应都不生成伪结果", as
     /HTTPS/,
   );
   assert.equal(sent, 0);
-  await assert.rejects(run("script", { brief, analysis }), /三镜头/);
+  await assert.rejects(run("script", { brief, analysis }), /完整分镜/);
   assert.equal(sent, 1);
   await assert.rejects(
     createArk({ ARK_API_KEY: "test" }, async () =>
       Response.json({ error: { code: "ModelNotOpen" } }, { status: 403 }),
-    )("status", { id: "task-a" }),
+    )("analyze", { reference: "https://example.com/frame.jpg" }),
     /403.*ModelNotOpen/,
   );
   assert.throws(() => media("javascript:alert(1)"), /HTTPS/);

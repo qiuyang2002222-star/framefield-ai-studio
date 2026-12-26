@@ -1,19 +1,13 @@
-import { reelArk } from "./reel-ark.js";
-import { genSeconds } from "./reel.js";
-import { fx } from "./projects.js";
-import { FLASH, MINI, videoOptions } from "./video-budget.js";
+import { reelArk } from "./reel-ark.js?rev=studio4";
+import { fx } from "./projects.js?rev=studio4";
 export const BASE = "https://ark.cn-beijing.volces.com/api/v3";
 export const defaults = {
   vlm: "doubao-seed-2-2-turbo-261215",
   llm: "doubao-seed-2-1-lite-260915",
-  image: "doubao-seedream-5-0-pro-260628",
-  video: FLASH,
 };
 export const labels = {
   vlm: "参考拆解 / VLM",
   llm: "脚本与提示词 / LLM",
-  image: "文生图 / Seedream",
-  video: "图生视频 / Seedance",
 };
 export const modelFault = (value) =>
   /\b(?:InvalidEndpointOrModel\.NotFound|ModelNotOpen|OperationDenied\.ServiceNotOpen)\b/.test(
@@ -21,8 +15,6 @@ export const modelFault = (value) =>
   );
 const retired = {
   "doubao-seed-1-6-250615": "doubao-seed-2-0-lite-260428",
-  "doubao-seedream-4-5-251128": defaults.image,
-  "doubao-seedance-1-5-pro-251215": MINI,
 };
 export function validateRoutes(input) {
   return Object.fromEntries(
@@ -104,7 +96,13 @@ export function shot(s, i = 0) {
     if (!o[k])
       throw new ApiError("分镜缺少 " + k + "，请重新生成或补全分镜。", 422);
   }
-  return { ...o, effect: fx(s?.effect) };
+  return {
+    ...o,
+    effect: fx(s?.effect),
+    purpose: text(s?.purpose, 160),
+    script: text(s?.script, 1800),
+    duration: Math.max(1, Math.min(12, Number(s?.duration) || 5)),
+  };
 }
 function structured(response) {
   const raw = response?.choices?.[0]?.message?.content;
@@ -205,7 +203,12 @@ export function createArk(env = globalThis.process?.env || {}, send = fetch) {
       {
         model: ids[slot],
         messages: [
-          { role: "system", content: system },
+          {
+            role: "system",
+            content:
+              system +
+              " 输出中所有用于图像生成的 visual 和运动生成的 motion 使用清晰的英文，保留 {{槽位名}}；其余文案用中文。各镜保持人物、道具与配色连续。",
+          },
           { role: "user", content: user },
         ],
         response_format: { type: "json_object" },
@@ -218,7 +221,10 @@ export function createArk(env = globalThis.process?.env || {}, send = fetch) {
         return await reelArk(kind, p, { chat, structured, media, brief });
       } catch (e) {
         if (e instanceof ApiError) throw e;
-        throw new ApiError(e.message || "逐镜分析未完成，请重试当前批次。", 422);
+        throw new ApiError(
+          e.message || "逐镜分析未完成，请重试当前批次。",
+          422,
+        );
       }
     }
     if (kind === "analyze") {
@@ -260,7 +266,7 @@ export function createArk(env = globalThis.process?.env || {}, send = fetch) {
       const d = structured(
         await chat(
           "llm",
-          '你是广告导演。仅借鉴结构，不重用原广告标识、台词和人物。依据用户简报创作恰好 3 个镜头，分别承担抓注意、呈现价值、行动号召。仅输出 JSON：{"shots":[{"title":"镜头名","visual":"单帧的详细中文画面提示词","voice":"一句口播","motion":"镜头和主体的连续运动"}]}。每个镜头计划 5 秒，不捏造效果数据或产品性能。',
+          '你是广告导演。仅借鉴结构，不重用原广告标识、台词和人物。依据目标及时长规划 2–8 镜，镜数和节奏服从简报；先明确统一角色、产品造型与光色，文生图和运镜提示词逐镜沿用身份锚点、只改变叙事动作。仅输出 JSON：{"shots":[{"title":"镜头名","purpose":"本镜用途","duration":3,"script":"动作、对白和下一镜如何衔接","visual":"英文主体外观、站位、布光、景别和产品细节","voice":"一句口播","motion":"镜头和主体的连续运动"}]}。每镜按叙事选 1 至 12 秒，不捏造效果数据或产品性能。',
           JSON.stringify({
             idea: text(p.idea, 10500),
             notes: text(p.notes, 8000),
@@ -276,8 +282,8 @@ export function createArk(env = globalThis.process?.env || {}, send = fetch) {
           }),
         ),
       );
-      if (!Array.isArray(d?.shots) || d.shots.length !== 3)
-        throw new ApiError("模型未生成三镜头分镜，请重试。", 502);
+      if (!Array.isArray(d?.shots) || d.shots.length < 2 || d.shots.length > 8)
+        throw new ApiError("模型未生成 2–8 镜的完整分镜，请重试。", 502);
       return { shots: d.shots.map(shot) };
     }
     if (kind === "prompt") {
@@ -302,79 +308,11 @@ export function createArk(env = globalThis.process?.env || {}, send = fetch) {
         effect: fx(d.effect),
       };
     }
-    if (kind === "image") {
-      const b = brief(p.brief),
-        s = { visual: text(p.shot?.visual, 1800) };
-      if (!s.visual) throw new ApiError("请填写画面提示词。");
-      const sizes = {
-        "9:16": "1440x2560",
-        "16:9": "2560x1440",
-        "1:1": "2048x2048",
-      };
-      const d = await call(
-        "/images/generations",
-        {
-          model: ids.image,
-          prompt:
-            "原创商业广告关键帧；保持品牌、材质与颜色一致。品牌：" +
-            b.brand +
-            "；产品：" +
-            b.product +
-            "；核心创意：" +
-            b.promise +
-            "；画面：" +
-            s.visual +
-            "。不叠加字幕和平台 UI。",
-          size: sizes[b.ratio],
-          response_format: "url",
-          watermark: true,
-        },
-        "image",
+    if (["image", "video", "status"].includes(kind))
+      throw new ApiError(
+        "媒体节点已迁移至本机 ComfyUI；不向方舟提交媒体或查询视频任务号。",
+        410,
       );
-      return { url: media(d?.data?.[0]?.url) };
-    }
-    if (kind === "video") {
-      const b = brief(p.brief),
-        s = { motion: text(p.shot?.motion, 1800) };
-      if (!s.motion) throw new ApiError("请填写运镜提示词。");
-      const d = await call(
-        "/contents/generations/tasks",
-        {
-          model: ids.video,
-          content: [
-            {
-              type: "text",
-              text: s.motion + "。保持首帧产品外观，避免增加文字。",
-            },
-            {
-              type: "image_url",
-              image_url: { url: media(p.image, true) },
-              role: "first_frame",
-            },
-          ],
-          ...videoOptions(ids.video, b.ratio),
-          duration: genSeconds(p.shot),
-          watermark: true,
-        },
-        "video",
-      );
-      if (!/^[\w-]{1,180}$/.test(d?.id || ""))
-        throw new ApiError("方舟未返回视频任务号。", 502);
-      return { id: d.id, status: "queued" };
-    }
-    if (kind === "status") {
-      if (!/^[\w-]{1,180}$/.test(p.id || ""))
-        throw new ApiError("视频任务号无效。");
-      const d = await call("/contents/generations/tasks/" + p.id);
-      return {
-        id: p.id,
-        status: text(d.status, 32),
-        ...(d.status === "succeeded"
-          ? { url: media(d?.content?.video_url) }
-          : {}),
-        ...(d.error ? { error: text(d.error.code, 100) || "任务失败" } : {}),
-      };
-    }
     throw new ApiError("未知节点。", 404);
   };
 }

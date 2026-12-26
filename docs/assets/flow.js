@@ -1,5 +1,5 @@
-import { isReel, ready, resolveShot, genSeconds } from "./reel.js";
-import { kind, direction, textNotes } from "./projects.js";
+import { isReel, ready, resolveShot, genSeconds } from "./reel.js?rev=studio4";
+import { kind, direction, textNotes } from "./projects.js?rev=studio4";
 // Persist each accepted task ID before polling. Resume consumes existing outputs.
 export async function produce(
   project,
@@ -34,7 +34,7 @@ export async function produce(
     tick(0, 0, "参考拆解已保存");
   }
   if (!p.shots.length) {
-    tick(1, 0, "正在生成三镜头脚本");
+    tick(1, 0, "正在按创作目标规划分镜与节奏");
     p.shots = (
       await invoke("script", {
         brief: p.brief,
@@ -57,7 +57,7 @@ export async function produce(
       if (s.uncertain)
         throw Error(
           s.id +
-            " 的上次提交结果不确定。请先在方舟核对任务记录，再从视频节点手动处理。",
+            " 的上次提交结果不确定。请先在本机制作引擎核对任务记录，再从视频节点手动处理。",
         );
       tick(3, i, s.id + " · 正在提交 " + genSeconds(s) + " 秒视频");
       s.uncertain = true;

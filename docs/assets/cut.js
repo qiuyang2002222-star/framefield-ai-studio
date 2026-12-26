@@ -1,6 +1,7 @@
-import { resolveShot, cutSeconds } from "./reel.js";
-import { getBlob, videoObject } from "./files.js";
-import { fx } from "./projects.js";
+import { trustedMedia } from "./engine-client.js?rev=studio4";
+import { resolveShot, cutSeconds } from "./reel.js?rev=studio4";
+import { getBlob, videoObject } from "./files.js?rev=studio4";
+import { fx } from "./projects.js?rev=studio4";
 export function timeline(p) {
   const fromShots = (p.shots || [])
       .filter((s) => s.video)
@@ -24,6 +25,7 @@ export function timeline(p) {
 export async function clipBlob(c) {
   if (c.id) return getBlob(c.id);
   if (
+    !trustedMedia(c.url) &&
     !/^https:\/\//.test(c.url || "") &&
     !/^\.\.\/assets\/shot-0[123]\.mp4$/.test(c.url || "")
   )

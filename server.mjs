@@ -20,11 +20,9 @@ const kinds = [
   "analyze",
   "script",
   "prompt",
-  "image",
-  "video",
-  "status",
 ];
 const mime = {
+  ".mjs": "text/javascript; charset=utf-8",
   ".wasm": "application/wasm",
   ".onnx": "application/octet-stream",
   ".html": "text/html; charset=utf-8",

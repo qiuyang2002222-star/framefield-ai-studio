@@ -10,30 +10,16 @@ import {
   MINI,
 } from "../docs/assets/video-budget.js";
 import { manualNotes } from "../docs/assets/projects.js";
-test("首帧视频实际提交为已报价的模型、480p 和五秒；Flash 使用首帧自适应比例", async () => {
-  for (const model of [FLASH, MINI, "ep-private-test"]) {
-    let req;
-    const run = createArk(
-      { ARK_API_KEY: "test-only", ARK_VIDEO_MODEL: model },
-      async (u, o) => {
-        req = JSON.parse(o.body);
-        return Response.json({ id: "fixture-video" });
-      },
-    );
-    await run("video", {
-      brief: { ratio: "9:16" },
-      shot: { motion: "缓慢推进" },
-      image: "https://media.example.com/start.jpg",
-    });
-    assert.equal(req.model, model);
-    assert.equal(req.duration, 5);
-    assert.equal(req.content[1].role, "first_frame");
-    assert.equal(req.ratio, model === MINI ? "9:16" : "adaptive");
-    assert.equal(
-      req.resolution,
-      model === "ep-private-test" ? undefined : "480p",
-    );
-  }
+test("方舟媒体节点即使配置了旧视频接入点也不发起请求", async () => {
+  let n = 0;
+  const run = createArk(
+    { ARK_API_KEY: "unit", ARK_VIDEO_MODEL: "ep-test" },
+    async () => {
+      n++;
+    },
+  );
+  await assert.rejects(run("video", {}), /ComfyUI/);
+  assert.equal(n, 0);
 });
 test("预算按待新建任务估算；不把公开刊例当作自定义接入点的合同价", () => {
   assert.equal(quote(FLASH, "9:16").unit, "1.49");

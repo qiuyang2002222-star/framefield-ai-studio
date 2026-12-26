@@ -12,8 +12,6 @@ test("默认节点与当前生产配置和 .env 模板一致；专用接入点�
   const expected = {
     vlm: "doubao-seed-2-2-turbo-261215",
     llm: "doubao-seed-2-1-lite-260915",
-    image: "doubao-seedream-5-0-pro-260628",
-    video: "doubao-seedance-2-6-flash-261215",
   };
   assert.deepEqual(defaults, expected);
   assert.deepEqual(validateRoutes(expected), expected);
@@ -70,7 +68,7 @@ test("视觉 404 仅尝试已选路由一次；显示本次模型和跟踪号，
   assert.equal(received.length, 1);
   assert.equal(received[0].body.model, "ep-test-customer-vision");
 });
-test("任务号 404 不误报为模型设置错误", async () => {
+test("迁移后的方舟客户端不查询媒体任务", async () => {
   const run = createArk(
     { ARK_API_KEY: "test" },
     mock([], { error: { code: "ResourceNotFound" } }, { status: 404 }),

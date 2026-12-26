@@ -7,8 +7,22 @@ import {
   directReel,
   resolveShot,
   genSeconds,
-} from "./reel.js";
-import { sourceBlob, scan, transcribe, withBoards } from "./reel-media.js";
+} from "./reel.js?rev=studio4";
+import {
+  sourceBlob,
+  scan,
+  transcribe,
+  withBoards,
+  cutClip,
+  neuralScan,
+} from "./reel-media.js?rev=studio4";
+import { reviewCard } from "./review.js?rev=studio4";
+import {
+  upload,
+  queue,
+  watch,
+  capabilities,
+} from "./engine-client.js?rev=studio4";
 const words = {
   people: "人物资产",
   assets: "产品与道具",
@@ -77,6 +91,7 @@ export function reelDesk(p, step, sel, { esc, act }) {
       hero +
       legacy +
       '<section class="panel inspector"><span class="micro">01 / SOURCE</span><h2>从视频开头扫描到结尾</h2><p>在本机用 FFmpeg 检测转场。长镜头会保留完整时长，切点可校正。此步无需方舟 Key。</p>' +
+      '<label>切镜方法 <select id="cutMethod"><option value="auto">自动（优先 TransNet V2）</option><option value="fast">FFmpeg 快速切镜</option><option value="neural">TransNet V2 神经网络</option></select></label>' +
       actions([action("scan", "扫描全片切镜", true)]) +
       "</section>"
     );
@@ -115,6 +130,7 @@ export function reelDesk(p, step, sel, { esc, act }) {
         action("play", "▶ 核对原片"),
         action("frames", "查看 / 下载证据帧"),
         action("cuts", "校正切点"),
+        action("compare", "比较另一种切法"),
         action("speech", "转写 / 导入字幕"),
       ]) +
       detail(
@@ -244,9 +260,20 @@ export function reelDesk(p, step, sel, { esc, act }) {
     nav +
     '<div class="reelgrid">' +
     list +
+    '<div class="reelright">' +
+    reviewCard(p, sel, esc) +
+    (step >= 2 && s && (s.video || s.image)
+      ? '<section class="panel shotmedia"><div class="panhead"><b>生成结果 · ' +
+        esc(s.id) +
+        "</b></div>" +
+        (s.video
+          ? '<video controls playsinline src="' + esc(s.video) + '"></video>'
+          : '<img alt="本镜生成关键帧" src="' + esc(s.image) + '">') +
+        "</section>"
+      : "") +
     '<section class="panel inspector reelbody">' +
     body +
-    "</section></div>"
+    "</section></div></div>"
   );
 }
 function discardCreative(p) {
@@ -300,15 +327,49 @@ export async function reelAction(op, p, idx, h) {
       render();
     }
   };
-  if (op === "scan")
-    return run("FFmpeg 正在解码全片并检测切镜…", async () => {
-      const a = await scan(await sourceBlob(p));
+  if (op === "scan") {
+    const method = document.querySelector("#cutMethod")?.value || "auto";
+    return run("准备切镜…", async () => {
+      const blob = await sourceBlob(p);
+      let a;
+      if (method === "neural" && capabilities()?.scene) {
+        const ext = blob.type.includes("webm")
+          ? "webm"
+          : blob.type.includes("quicktime")
+            ? "mov"
+            : "mp4";
+        const src = await upload(blob, ext);
+        const job = await queue("scene", { asset: src.asset, threshold: 0.5 });
+        const v = await watch(job.id, (j) =>
+          progress(j.percent + "% · " + j.message),
+        );
+        a = {
+          version: 1,
+          detector: v.detector,
+          threshold: v.threshold,
+          peaks: v.peaks,
+          rows: segments(v.duration, v.cuts),
+          duration: v.duration,
+          audio: v.audio,
+          speech: v.audio ? "pending" : "无音轨",
+          cues: [],
+        };
+      } else if (method === "fast") a = await scan(blob, 0.24, progress);
+      else a = await neuralScan(blob, progress, method === "auto");
       if (!p.reel && (p.shots.length || p.analysis))
         p.legacyReel = { analysis: p.analysis, shots: p.shots };
       discardCreative(p);
       p.reel = a;
       go(0, 0);
       tell("检测到 " + a.rows.length + " 个镜头，已覆盖全片");
+    });
+  }
+  if (op === "file")
+    return run("导出 " + r.id + " 真实视频片段…", async () => {
+      h.download(
+        await cutClip(await sourceBlob(p), r),
+        r.id + "-" + r.start.toFixed(2) + "-" + r.end.toFixed(2) + ".mp4",
+      );
     });
   if (op === "frames")
     return run("提取此镜早、中、晚证据帧…", async () => {
@@ -418,6 +479,49 @@ export async function reelAction(op, p, idx, h) {
     return;
   }
   if (!a || !r) throw Error("请先扫描全片。");
+  if (op === "compare")
+    return run("准备对照切镜…", async () => {
+      const blob = await sourceBlob(p);
+      let ref;
+      if (a.detector?.startsWith("TransNet")) {
+        const v = await scan(blob, 0.24, progress);
+        ref = {
+          detector: v.detector,
+          cuts: v.rows.slice(1).map((x) => x.start),
+        };
+      } else {
+        const v = await neuralScan(blob, progress);
+        ref = {
+          detector: v.detector,
+          cuts: v.rows.slice(1).map((x) => x.start),
+        };
+      }
+      const old = a.rows.slice(1).map((r) => r.start),
+        same = ref.cuts.filter((t) =>
+          old.some((n) => Math.abs(n - t) <= 0.16),
+        ).length;
+      dialog(
+        "切镜对照",
+        '<form id="reelCuts" class="fields"><p>当前：' +
+          esc(a.detector) +
+          " · " +
+          a.rows.length +
+          " 镜。对照：" +
+          esc(ref.detector) +
+          " · " +
+          (ref.cuts.length + 1) +
+          " 镜；其中 " +
+          same +
+          " 个切点与当前切点相差不超过 0.16 秒。</p><p>当前切点：" +
+          esc(old.join(", ") || "无") +
+          "</p>" +
+          field("cuts", "对照切点（秒，可修改）", ref.cuts.join(", "), {
+            area: true,
+          }) +
+          '<small>关闭窗口保留原版；仅在采用时更新原片时间线。</small><div class="formerror"></div><button class="btn purple sm">采用对照切点</button></form>',
+      );
+      document.querySelector("#reelCuts").dataset.detector = ref.detector;
+    });
   if (op === "cuts") {
     dialog(
       "校正全片切点",
@@ -574,6 +678,8 @@ export async function reelForm(f, p, idx, h) {
     if (!changing(p)) return;
     discardCreative(p);
     a.rows = next;
+    a.detector = f.dataset.detector || "人工校正";
+    delete a.peaks;
     applyCues(a, a.cues || [], a.speech);
     go(0, 0);
   } else if (f.id === "reelCorrect") {

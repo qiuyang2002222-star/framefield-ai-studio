@@ -1,0 +1,266 @@
+.mode-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0 0 22px;
+  background: #e7e6de;
+  padding: 5px;
+  border-radius: 12px;
+}
+.mode-tabs button {
+  padding: 13px 8px;
+  border-radius: 8px;
+  font-weight: 650;
+  color: #57594f;
+}
+.mode-tabs button[aria-selected="true"] {
+  background: #292b25;
+  color: white;
+}
+.mode-tabs small {
+  margin-right: 7px;
+  font:
+    10px ui-monospace,
+    monospace;
+  opacity: 0.7;
+}
+.stage-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.stage-progress span {
+  min-width: 90px;
+  flex: 1;
+  background: #f0efe9;
+  border: 1px solid #deded5;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12px;
+}
+.stage-progress b {
+  display: block;
+  font-size: 15px;
+  margin-top: 3px;
+}
+.stage-progress .done {
+  border-color: #b7ccb0;
+  background: #edf4e8;
+}
+.stage-progress .live {
+  border-color: #9c89d9;
+  background: #f1ecff;
+}
+.progress-events {
+  font-size: 12px;
+  color: #57594f;
+  margin: 8px 0;
+}
+.source-review {
+  min-width: 0;
+  overflow: hidden;
+  margin: 0 0 16px;
+}
+.reviewhead,
+.reviewtools,
+.filmmeta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 15px;
+  flex-wrap: wrap;
+}
+.reviewhead span:last-child,
+.filmmeta strong {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.reviewmain {
+  position: relative;
+  background: #161814;
+  text-align: center;
+  min-height: 180px;
+}
+.reviewmain video {
+  display: block;
+  margin: auto;
+  width: 100%;
+  height: clamp(180px, 35vh, 340px);
+  object-fit: contain;
+  cursor: pointer;
+}
+.reviewmain span {
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  color: #fff;
+  background: #272923;
+  padding: 5px 10px;
+  border-radius: 6px;
+}
+.reviewmain span[hidden] {
+  display: none;
+}
+.reviewtools input[type="range"] {
+  flex: 1;
+  min-width: 80px;
+  accent-color: #68529c;
+}
+.reviewtools button,
+.director-actions button {
+  background: #eae7f5;
+  padding: 7px 12px;
+  border-radius: 7px;
+  font-weight: 600;
+}
+.reviewtools output,
+.filmmeta {
+  font:
+    12px ui-monospace,
+    monospace;
+}
+.filmstrip {
+  display: flex;
+  padding: 0 15px;
+  gap: 2px;
+  height: 22px;
+}
+.filmstrip button {
+  min-width: 2px;
+  background: #c8c0db;
+}
+.filmstrip button:nth-child(even) {
+  background: #d5dcbf;
+}
+.filmstrip button.chosen {
+  background: #7153ae;
+  outline: 2px solid #342650;
+}
+.reellist button:has(img) {
+  grid-template-columns: 52px auto 1fr;
+}
+.reellist img {
+  width: 50px;
+  height: 38px;
+  object-fit: cover;
+  grid-row: span 2;
+  border-radius: 4px;
+}
+.reellist button:has(img) small {
+  grid-column: 2/-1;
+}
+.director-grid {
+  display: grid;
+  grid-template-columns: minmax(235px, 0.8fr) minmax(0, 1.4fr);
+  gap: 16px;
+}
+.director-grid section,
+.director-plan {
+  padding: 20px;
+}
+.director-grid textarea,
+.director-grid select,
+.director-grid input,
+.engine-form input,
+.engine-form select {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #cecec4;
+  border-radius: 6px;
+  font: inherit;
+}
+.director-grid label,
+.engine-form label {
+  display: grid;
+  gap: 6px;
+  margin: 9px 0;
+}
+.director-grid video,
+.director-plan video {
+  width: 100%;
+  max-height: 360px;
+  background: #161814;
+}
+.director-row {
+  border-top: 1px solid #d9dad1;
+  padding: 10px 0;
+}
+.director-actions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.real-progress {
+  width: 100%;
+  accent-color: #7353a8;
+}
+.empty-mode {
+  padding: 32px;
+}
+.engine-summary {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.shotmedia video,
+.shotmedia img {
+  width: 100%;
+  max-height: 320px;
+  background: #151714;
+  object-fit: contain;
+}
+@media (max-width: 780px) {
+  .director-grid {
+    grid-template-columns: 1fr;
+  }
+  .mode-tabs {
+    grid-template-columns: 1fr 1fr;
+  }
+  .mode-tabs button {
+    padding: 10px 4px;
+  }
+  .reviewtools {
+    gap: 7px;
+  }
+  .stage-progress span {
+    min-width: 66px;
+  }
+  .reelgrid .reellist {
+    display: flex;
+    overflow-x: auto;
+  }
+  .reellist button {
+    min-width: 170px;
+  }
+}
+.progress-matrix {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(60px, 1fr));
+  gap: 1px;
+  margin: 8px 0 12px;
+  background: #d9d9cf;
+  border: 1px solid #d9d9cf;
+  border-radius: 7px;
+  overflow: hidden;
+  max-height: 230px;
+  overflow-y: auto;
+}
+.progress-matrix > * {
+  background: #fafaf5;
+  padding: 6px 9px;
+  text-align: left;
+}
+.progress-matrix b {
+  background: #eae9e0;
+}
+.progress-events summary {
+  cursor: pointer;
+}
+.studio-shortcuts {
+  margin: 6px 0 14px;
+}
+.reviewtools label {
+  white-space: nowrap;
+}

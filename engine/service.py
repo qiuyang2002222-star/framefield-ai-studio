@@ -1,0 +1,273 @@
+"""Loopback-only studio companion. Persistent job records never contain API keys."""
+
+import hmac, secrets, time, threading, json, re, os, shutil
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
+import httpx
+from common import ROOT, JOBS, asset, newfile, probe, uid
+import comfy, director, scene
+
+PORT = int(os.environ.get("FRAMEFIELD_PORT", "4188"))
+ORIGIN = f"http://127.0.0.1:{PORT}"
+DOCS = Path(__file__).resolve().parent.parent / "docs"
+TOKEN = secrets.token_urlsafe(28)
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+allowed = [
+    ORIGIN,
+    f"http://localhost:{PORT}",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+    "https://qiuyang2002222-star.github.io",
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Framefield-Session"],
+    expose_headers=["Content-Length", "Content-Range"],
+)
+pool = ThreadPoolExecutor(max_workers=1)
+gate = threading.BoundedSemaphore(7)
+
+
+@app.middleware("http")
+async def protect(req, call):
+    if req.headers.get("host", "") not in [f"127.0.0.1:{PORT}", f"localhost:{PORT}"]:
+        return JSONResponse({"detail": "仅限本机"}, 403)
+    origin = req.headers.get("origin")
+    if origin and origin not in allowed:
+        return JSONResponse({"detail": "未允许此来源"}, 403)
+    if (
+        req.method == "OPTIONS"
+        and origin in allowed
+        and req.headers.get("access-control-request-private-network") == "true"
+    ):
+        return JSONResponse(
+            {},
+            headers={
+                "Access-Control-Allow-Origin": origin,
+                "Vary": "Origin",
+                "Access-Control-Allow-Private-Network": "true",
+                "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+                "Access-Control-Allow-Headers": "authorization,content-type,x-framefield-session",
+            },
+        )
+    res = await call(req)
+    res.headers["X-Content-Type-Options"] = "nosniff"
+    res.headers["Referrer-Policy"] = "no-referrer"
+    if req.url.path.startswith("/engine") or req.url.path == "/pair":
+        res.headers["Cache-Control"] = "no-store"
+    return res
+
+
+def auth(r):
+    if not hmac.compare_digest(r.headers.get("authorization", ""), "Bearer " + TOKEN):
+        raise HTTPException(401, "请连接本机制作引擎")
+
+
+@app.get("/engine/session")
+def own(r: Request):
+    if (
+        r.headers.get("x-framefield-session") != "local"
+        or r.headers.get("sec-fetch-site", "") not in ("", "same-origin")
+        or r.headers.get("origin", ORIGIN) not in allowed[:2]
+    ):
+        raise HTTPException(403)
+    return {"token": TOKEN}
+
+
+@app.get("/pair")
+def pair():
+    return HTMLResponse(
+        '<meta charset=utf-8><meta name=viewport content="width=device-width"><title>Framefield 本机连接</title><main style="max-width:640px;margin:10vh auto;padding:24px;font:18px system-ui"><h1>本机制作引擎</h1><p>回到中台的「模型与运行」，粘贴本次连接码。仅授权这次会话访问本机生成与剪辑服务。</p><code style="overflow-wrap:anywhere">'
+        + TOKEN
+        + '</code><p>或 <a href="/studio/">直接使用本机中台</a>，无需粘贴连接码。</p></main>',
+        headers={
+            "X-Frame-Options": "DENY",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+        },
+    )
+
+
+@app.get("/engine/health")
+def health(r: Request):
+    auth(r)
+    try:
+        local = httpx.get(
+            os.environ.get("DIRECTOR_LOCAL_URL", "http://127.0.0.1:8093/v1")
+            + "/models",
+            timeout=2,
+        ).is_success
+    except Exception:
+        local = False
+    return {
+        "comfy": comfy.capabilities(),
+        "scene": (ROOT / "weights/transnetv2.onnx").is_file(),
+        "mcp": True,
+        "localPlanner": local,
+    }
+
+
+@app.get("/engine/files/{name}")
+def result(name):
+    try:
+        p = asset(name)
+    except ValueError:
+        raise HTTPException(404, "素材不存在")
+    return FileResponse(p, filename=p.name if p.suffix == ".zip" else None)
+
+
+@app.post("/engine/upload")
+async def upload(r: Request, ext: str):
+    auth(r)
+    if ext not in ("mp4", "mov", "webm", "png", "jpg", "webp"):
+        raise HTTPException(400, "不支持的素材格式")
+    p = newfile(ext)
+    n = 0
+    try:
+        with p.open("wb") as f:
+            async for chunk in r.stream():
+                n += len(chunk)
+                if n > 80 * 1048576:
+                    raise HTTPException(413, "单个素材限 80 MB")
+                f.write(chunk)
+        meta = probe(p)
+        return {"asset": p.name, **meta}
+    except Exception as e:
+        p.unlink(missing_ok=True)
+        if isinstance(e, HTTPException):
+            raise
+        raise HTTPException(400, "无法解码此素材")
+
+
+@app.post("/engine/demo")
+def demo_asset(r: Request):
+    auth(r)
+    p = newfile("mp4")
+    shutil.copyfile(DOCS / "assets/zest-reel.mp4", p)
+    return {"asset": p.name, "name": "工作室原创 ZEST 样片", **probe(p)}
+
+
+def rec(j):
+    if not re.fullmatch(r"[a-f0-9-]{36}", j):
+        raise HTTPException(404)
+    return JOBS / (j + ".json")
+
+
+def write(j, data):
+    p = rec(j)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False))
+    tmp.replace(p)
+
+
+async def small(r):
+    b = bytearray()
+    async for chunk in r.stream():
+        b += chunk
+        if len(b) > 65536:
+            raise HTTPException(413)
+    try:
+        return json.loads(b)
+    except ValueError:
+        raise HTTPException(400, "无效 JSON")
+
+
+@app.post("/engine/jobs/{kind}")
+async def submit(kind: str, r: Request):
+    auth(r)
+    d = await small(r)
+    if kind not in ("scene", "image", "video", "plan", "direct"):
+        raise HTTPException(404)
+    if not isinstance(d, dict):
+        raise HTTPException(400)
+    if not gate.acquire(blocking=False):
+        raise HTTPException(429, "本机队列已满，请稍后再试")
+    j = uid()
+    state = {
+        "id": j,
+        "kind": kind,
+        "status": "queued",
+        "percent": 0,
+        "message": "等待本机执行",
+        "events": [],
+    }
+    write(j, state)
+
+    def work():
+        def update(n, msg):
+            state.update(
+                status="running", percent=min(99, max(0, round(n))), message=str(msg)
+            )
+            if not state["events"] or state["events"][-1]["message"] != msg:
+                state["events"] = (
+                    state["events"] + [{"at": time.time(), "message": msg}]
+                )[-30:]
+            write(j, state)
+
+        try:
+            update(1, "已开始")
+            if kind == "scene":
+                out = scene.detect(
+                    asset(d["asset"]),
+                    update,
+                    max(0.12, min(0.9, float(d.get("threshold", 0.5)))),
+                )
+            elif kind == "plan":
+                out = director.plan(d, update)
+            elif kind == "direct":
+                out = director.execute(d, update)
+            else:
+                prompt = str(d.get("prompt", "")).strip()[:3000]
+                if not prompt:
+                    raise ValueError("提示词不能为空")
+                out = comfy.generate(
+                    kind,
+                    prompt,
+                    d.get("ratio", "9:16"),
+                    min(15, max(1, float(d.get("seconds", 5)))),
+                    int(d.get("seed", 2026)),
+                    asset(d["image"]) if d.get("image") else None,
+                    update,
+                    bool(d.get("quick")),
+                )
+            state.update(status="succeeded", percent=100, message="已完成", result=out)
+        except Exception as e:
+            state.update(status="failed", message=str(e)[:600] or type(e).__name__)
+        finally:
+            write(j, state)
+            gate.release()
+
+    pool.submit(work)
+    return {"id": j, "status": "queued"}
+
+
+@app.get("/engine/jobs/{j}")
+def status(j: str, r: Request):
+    auth(r)
+    p = rec(j)
+    if not p.exists():
+        raise HTTPException(404, "任务号不存在")
+    return json.loads(p.read_text())
+
+
+# A stopped server cannot silently claim that an old GPU job is still running.
+for p in JOBS.glob("*.json"):
+    try:
+        row = json.loads(p.read_text())
+        if row["status"] in ("running", "queued"):
+            row.update(
+                status="failed", message="制作引擎曾重启，请检查已有产物后再运行"
+            )
+            write(row["id"], row)
+    except (OSError, ValueError, KeyError):
+        pass
+app.mount("/", StaticFiles(directory=DOCS, html=True), name="studio")
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=PORT, access_log=False)

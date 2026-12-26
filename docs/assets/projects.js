@@ -1,4 +1,9 @@
 export const types = {
+  director: {
+    name: "C 端导演智能体",
+    code: "DIRECTOR",
+    desc: "给出目标，自主规划镜头、剪辑样片并生成剪映草稿。",
+  },
   remix: {
     name: "爆款素材复刻",
     code: "REMIX",

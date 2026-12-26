@@ -6,9 +6,15 @@ import {
   fx,
   textNotes,
   qcChecks,
-} from "./projects.js";
-import { getBlob, putBlob, dropBlob, inspectVideo, jpeg } from "./files.js";
-import { clipBlob, timeline, renderCut } from "./cut.js?rev=reel-2";
+} from "./projects.js?rev=studio4";
+import {
+  getBlob,
+  putBlob,
+  dropBlob,
+  inspectVideo,
+  jpeg,
+} from "./files.js?rev=studio4";
+import { clipBlob, timeline, renderCut } from "./cut.js?rev=studio4";
 export function extras(p, { esc, act }) {
   const attach = (p.attachments || [])
     .map(
@@ -30,6 +36,15 @@ export function workbench(p, idx, { esc, act }) {
         `<button class="agentcard ${key === name ? "active" : ""}" data-agent="${key}" aria-pressed="${key === name}"><small>0${n + 1} / ${key.toUpperCase()}</small><strong>${label}</strong></button>`,
     )
     .join("");
+  const shotMedia = s?.video
+    ? '<div class="shotmedia"><video controls preload="metadata" playsinline src="' +
+      esc(s.video) +
+      '"></video></div>'
+    : s?.image
+      ? '<div class="shotmedia"><img src="' +
+        esc(s.image) +
+        '" alt="当前分镜关键帧"></div>'
+      : "";
   const picker = p.shots.length
     ? `<label>目标镜头<select id="agentShot">${p.shots.map((x, i) => `<option value="${i}" ${idx === i ? "selected" : ""}>${esc(x.id + " · " + x.title)}</option>`).join("")}</select></label>`
     : "";
@@ -75,7 +90,7 @@ export function workbench(p, idx, { esc, act }) {
   return `<section class="modehero ${manual ? "manual" : "idea"}"><div><span class="micro">${manual ? "AGENT WORKBENCH" : "IDEA TO FILM"}</span><h2>${manual ? "手动生成中台" : "从想法到成片"}</h2><p>${manual ? "从任一工位开始。需要什么素材，就在运行那一步时提供。" : esc(direction(p).slice(0, 350))}</p></div><div class="subactions">${act("brief", "项目简报与附件")}${!manual ? act("produce", p.master ? "查看成片" : "▷ 自动制作", "btn purple sm") : ""}</div></section>${manual ? "" : steps}
  <div class="sectiontitle"><div><span class="micro">AGENT DESK / 06</span><h2>${manual ? "选择工位" : "分步调整"}</h2></div></div><div class="agentgrid">${buttons}</div>
  <div class="deskgrid"><section class="panel"><div class="panhead"><b>${agents[name][0]}</b><span class="micro">${name.toUpperCase()}</span></div><div class="fields inspector"><p class="help">${agents[name][1]}</p>${showInput && name !== "script" ? picker : ""}${input}${videoInput}${edit}<div class="subactions">${act("agent-run", { script: "生成脚本与分镜", prompt: "生成画面与运镜提示词", image: "生成关键帧", video: s?.task && !s.video && !["failed", "expired", "cancelled", "canceled"].includes(s.status) ? "查询视频任务" : "生成此镜视频", edit: "剪辑并生成成片", qa: "开始质检" }[name], "btn purple sm")}${act("brief", "添加素材", "subtle")}</div>${name === "video" && s?.task ? `<div class="clipstatus">${esc(s.task)} · ${esc(s.status)}</div>` : ""}</div></section>
- <section class="panel"><div class="panhead"><b>镜头与提示词</b><span class="micro">${p.shots.length} SHOTS</span>${manual && p.shots.length < 3 ? act("addshot", "＋ 空镜头", "subtle") : ""}</div><div class="inspector">${p.shots.length ? p.shots.map((x, i) => `<div class="detail"><button class="subtle" data-shot="${i}">${i === idx ? "● " : "○ "}${esc(x.id + " · " + x.title)}</button><p>${esc(x.voice || x.visual)}</p></div>`).join("") : '<p class="help">暂无镜头。可直接运行脚本或提示词 Agent，也可从上传的图片或片段开始。</p>'}${s ? `<div class="detail"><b>当前镜头 / ${effects[fx(s.effect)]}</b><p>画面：${esc(s.visual || "待补")}</p><p>运镜：${esc(s.motion || "待补")}</p></div><div class="subactions">${act("editshot", "编辑镜头")}${s.image ? act("still", "查看关键帧") : ""}${s.video ? act("clip", "播放片段") : ""}</div>` : ""}</div></section></div>${extras(p, { esc, act })}`;
+ <section class="panel"><div class="panhead"><b>镜头与提示词</b><span class="micro">${p.shots.length} SHOTS</span>${manual && p.shots.length < 30 ? act("addshot", "＋ 空镜头", "subtle") : ""}</div><div class="inspector">${p.shots.length ? p.shots.map((x, i) => `<div class="detail"><button class="subtle" data-shot="${i}">${i === idx ? "● " : "○ "}${esc(x.id + " · " + x.title)}</button><p>${esc(x.voice || x.visual)}</p></div>`).join("") : '<p class="help">暂无镜头。可直接运行脚本或提示词 Agent，也可从上传的图片或片段开始。</p>'}${shotMedia}${s ? `<div class="detail"><b>当前镜头 / ${effects[fx(s.effect)]}</b><p>画面：${esc(s.visual || "待补")}</p><p>运镜：${esc(s.motion || "待补")}</p></div><div class="subactions">${act("editshot", "编辑镜头")}${s.image ? act("still", "查看关键帧") : ""}${s.video ? act("clip", "播放片段") : ""}</div>` : ""}</div></section></div>${extras(p, { esc, act })}`;
 }
 function invalidate(p) {
   delete p.master;
