@@ -32,7 +32,7 @@ import {
   modelFault,
   validateRoutes,
   brief as cleanBrief,
-} from "./ark.js?rev=20261226-seed-pair";
+} from "./ark.js?rev=reel-2";
 import {
   presets,
   quoteText,
@@ -59,15 +59,15 @@ import {
   dropBlob,
   hydrateTask,
   unpackAttachments,
-} from "./files.js";
+} from "./files.js?rev=reel-2";
 import {
   workbench,
   extras,
   callAgent,
   makeMaster,
   quality,
-} from "./workbench.js";
-import { produce } from "./flow.js";
+} from "./workbench.js?rev=reel-2";
+import { produce } from "./flow.js?rev=reel-2";
 let directRun = null,
   directSecret = "",
   directModels = { ...defaults },

@@ -8,7 +8,7 @@ import {
   qcChecks,
 } from "./projects.js";
 import { getBlob, putBlob, dropBlob, inspectVideo, jpeg } from "./files.js";
-import { clipBlob, timeline, renderCut } from "./cut.js";
+import { clipBlob, timeline, renderCut } from "./cut.js?rev=reel-2";
 export function extras(p, { esc, act }) {
   const attach = (p.attachments || [])
     .map(

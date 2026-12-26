@@ -213,8 +213,14 @@ export function createArk(env = globalThis.process?.env || {}, send = fetch) {
       slot,
     );
   return async function run(kind, p = {}) {
-    if (["reel-observe", "reel-structure", "reel-script"].includes(kind))
-      return reelArk(kind, p, { chat, structured, media, brief });
+    if (["reel-observe", "reel-structure", "reel-script"].includes(kind)) {
+      try {
+        return await reelArk(kind, p, { chat, structured, media, brief });
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+        throw new ApiError(e.message || "逐镜分析未完成，请重试当前批次。", 422);
+      }
+    }
     if (kind === "analyze") {
       if (
         ["video", "frames"].includes(p.mediaType) ||
