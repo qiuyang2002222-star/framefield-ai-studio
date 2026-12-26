@@ -123,7 +123,7 @@ test("manual image, prompt and video agents start without analysis or a complete
   assert.match(p.shots[0].video, /mp4/);
   assert.deepEqual(ops, ["image", "prompt", "video", "status"]);
 });
-test("VLM accepts three storyboard samples; raw user idea and editable effect reach Ark script contract", async () => {
+test("VLM accepts a reference image and rejects legacy three-frame video summaries; raw user idea and editable effect reach Ark script contract", async () => {
   const calls = [];
   const run = createArk({ ARK_API_KEY: "test" }, async (url, req) => {
     const body = JSON.parse(req.body);
@@ -138,14 +138,21 @@ test("VLM accepts three storyboard samples; raw user idea and editable effect re
       choices: [{ message: { content: JSON.stringify(response) } }],
     });
   });
+  await assert.rejects(
+    run("analyze", {
+      mediaType: "frames",
+      frames: Array(3).fill("data:image/jpeg;base64,YQ=="),
+    }),
+    /全片/,
+  );
   await run("analyze", {
     brief: {},
-    mediaType: "frames",
-    frames: Array(3).fill("data:image/jpeg;base64,YQ=="),
+    mediaType: "image",
+    reference: "data:image/jpeg;base64,YQ==",
   });
   assert.equal(
     calls[0].messages[1].content.filter((c) => c.type === "image_url").length,
-    3,
+    1,
   );
   const { shots } = await run("script", { brief: {}, idea: "只有一句话" });
   assert.match(calls[1].messages[1].content, /只有一句话/);

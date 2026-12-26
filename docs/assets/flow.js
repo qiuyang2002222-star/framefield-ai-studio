@@ -1,3 +1,4 @@
+import { isReel, ready, resolveShot, genSeconds } from "./reel.js";
 import { kind, direction, textNotes } from "./projects.js";
 // Persist each accepted task ID before polling. Resume consumes existing outputs.
 export async function produce(
@@ -22,7 +23,8 @@ export async function produce(
     if (paused())
       throw Error("流程已暂停。已保存产物和任务号；再次整案生成可继续。");
   };
-  if (kind(p) === "remix" && !p.analysis) {
+  if (isReel(p)) ready(p);
+  if (!isReel(p) && kind(p) === "remix" && !p.analysis) {
     tick(0, 0, "正在拆解参考广告");
     p.analysis = await invoke("analyze", {
       brief: p.brief,
@@ -44,9 +46,10 @@ export async function produce(
     tick(1, 0, "分镜已保存");
   }
   for (const [i, s] of p.shots.entries()) {
+    const chosen = isReel(p) ? resolveShot(s, p.kb) : s;
     if (!s.image) {
       tick(2, i, s.id + " · 正在生成关键帧");
-      s.image = (await invoke("image", { brief: p.brief, shot: s })).url;
+      s.image = (await invoke("image", { brief: p.brief, shot: chosen })).url;
       tick(2, i, s.id + " · 关键帧已保存");
     }
     if (s.video) continue;
@@ -56,13 +59,13 @@ export async function produce(
           s.id +
             " 的上次提交结果不确定。请先在方舟核对任务记录，再从视频节点手动处理。",
         );
-      tick(3, i, s.id + " · 正在提交 5 秒视频");
+      tick(3, i, s.id + " · 正在提交 " + genSeconds(s) + " 秒视频");
       s.uncertain = true;
       checkpoint(3, i, "正在提交 " + s.id);
       try {
         const job = await invoke("video", {
           brief: p.brief,
-          shot: s,
+          shot: chosen,
           image: s.image,
         });
         s.task = job.id;
@@ -99,7 +102,7 @@ export async function produce(
     }
     if (!complete) throw Error("已到本轮等待上限，任务号已保存，可稍后续跑。");
   }
-  if (kind(p) === "idea" && finalize && !p.master) {
+  if ((kind(p) === "idea" || isReel(p)) && finalize && !p.master) {
     tick(4, 0, "正在剪辑、合成字幕与特效");
     await finalize(p);
     tick(4, 0, "成片已保存");

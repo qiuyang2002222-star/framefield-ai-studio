@@ -1,3 +1,18 @@
+import {
+  isReel,
+  ready,
+  resolveShot,
+  genSeconds,
+  cutSeconds,
+  captions,
+  verifyReel,
+  creative,
+  knowledge,
+  MAX,
+  stamp,
+} from "./reel.js";
+import { reelDesk, reelAction, reelForm } from "./reel-ui.js";
+import { quote } from "./video-budget.js";
 import { artwork } from "./art.js";
 import {
   repo,
@@ -183,7 +198,8 @@ const filedl = (blob, name) => {
   setTimeout(() => URL.revokeObjectURL(u), 30000);
 };
 const bundle = (p) => ({
-  version: 2,
+  version: 3,
+  ...(isReel(p) ? { reel: p.reel, kb: p.kb, legacyReel: p.legacyReel } : {}),
   taskType: projectKind(p),
   name: p.name || "",
   idea: p.idea || "",
@@ -222,6 +238,80 @@ function activeVideo() {
 function budget(count = 1) {
   return quoteText(activeVideo(), current().brief?.ratio, count);
 }
+function reelCost(p, shots) {
+  const n = shots.reduce((n, s) => n + genSeconds(s), 0),
+    q = quote(activeVideo(), p.brief.ratio);
+  if (!n) return "没有待提交的视频任务。";
+  return (
+    "待提交 " +
+    shots.length +
+    " 段，模型生成共 " +
+    n +
+    " 秒。" +
+    (q
+      ? "按首帧 480p 刊例价约 ¥" +
+        ((n * Number(q.unit)) / 5).toFixed(2) +
+        "（不含图片和分析，实际以账单为准）。"
+      : "自定义模型请自行核价。")
+  );
+}
+function reelHooks() {
+  return {
+    dialog,
+    field,
+    esc,
+    close,
+    tell,
+    save,
+    render,
+    invoke,
+    connect,
+    download: filedl,
+    connected: () => !!directRun || !!(health?.configured && access),
+    go: (st, i) => {
+      step = st;
+      sel = i;
+    },
+    progress: (m) => {
+      busy = m;
+      render();
+    },
+    preview: async (blob, r) => {
+      if (objectPreview) URL.revokeObjectURL(objectPreview);
+      objectPreview = URL.createObjectURL(blob);
+      dialog(
+        "核对原片 · " + r.id,
+        '<video controls playsinline preload="auto" src="' +
+          esc(objectPreview) +
+          '"></video><p>' +
+          stamp(r.start) +
+          " – " +
+          stamp(r.end) +
+          "　" +
+          esc(r.voice || "") +
+          "</p>",
+      );
+      const v = $("#modalBody video");
+      v.addEventListener(
+        "loadedmetadata",
+        () => {
+          v.currentTime = r.start;
+          v.play().catch(() => {});
+        },
+        { once: true },
+      );
+      v.ontimeupdate = () => {
+        if (!v.paused && v.currentTime >= r.end) {
+          v.pause();
+        }
+      };
+      v.onplay = () => {
+        if (v.currentTime >= r.end || v.currentTime < r.start)
+          v.currentTime = r.start;
+      };
+    },
+  };
+}
 function presetRows() {
   return Object.entries(presets)
     .map(
@@ -250,21 +340,8 @@ async function manualAnalysis() {
   try {
     const ref = await referenceInput(p);
     if (!box.isConnected) return;
-    if (ref.mediaType === "frames")
-      box.innerHTML =
-        '<small>参考视频：前、中、后三帧</small><div style="display:flex;gap:4px">' +
-        ref.frames
-          .map(
-            (u, i) =>
-              `<img style="width:32%;object-fit:contain;max-height:150px" src="${esc(u)}" alt="视频抽样帧 ${i + 1}">`,
-          )
-          .join("") +
-        "</div>";
-    else if (ref.reference)
-      box.innerHTML =
-        ref.mediaType === "video"
-          ? `<video controls playsinline preload="metadata" src="${esc(ref.reference)}"></video>`
-          : `<img src="${esc(ref.reference)}" alt="本次参考素材" style="max-height:160px">`;
+    if (ref.reference)
+      box.innerHTML = `<img src="${esc(ref.reference)}" alt="本次参考素材" style="max-height:160px">`;
   } catch {
     box.textContent = "当前浏览器无法预览素材，仍可按你的观察填写。";
   }
@@ -301,26 +378,36 @@ function errorNotice(p) {
       projectKind(p) === "remix" &&
       !p.analysis &&
       !p.shots.length;
-    return `<section class="note route-alert" role="alert"><strong>方舟账号尚未开通${slot ? esc(labels[slot].split(" / ")[0]) : "该节点"}使用的模型</strong><p>${esc(message)}</p><p>用此 API Key 所属账号查看「开通管理」。确认目标模型已开通后，只重试失败的节点；已有素材保留。</p><div class="subactions">${link(ACTIVATION_URL, "去方舟开通管理")}${act("repair-route", "改用已开通的模型", "btn light sm")}${canAnalyze ? act("retry-vlm", "已开通，重试参考拆解", "btn purple sm") + act("manual-analysis", "手动记录拆解（免费）", "subtle") : ""}</div></section>`;
+    return `<section class="note route-alert" role="alert"><strong>方舟账号尚未开通${slot ? esc(labels[slot].split(" / ")[0]) : "该节点"}使用的模型</strong><p>${esc(message)}</p><p>用此 API Key 所属账号查看「开通管理」。确认目标模型已开通后，只重试失败的节点；已有素材保留。</p><div class="subactions">${link(ACTIVATION_URL, "去方舟开通管理")}${act("repair-route", "改用已开通的模型", "btn light sm")}${canAnalyze ? act("retry-vlm", "已开通，重试参考拆解", "btn purple sm") + (isReel(p) ? "" : act("manual-analysis", "手动记录拆解（免费）", "subtle")) : ""}</div></section>`;
   }
   return `<section class="note route-alert" role="alert"><strong>核对模型或推理接入点</strong><p>${esc(message)}</p><div class="subactions">${act("repair-route", slot ? "修改" + labels[slot].split(" / ")[0] + "模型" : "检查模型设置", "btn purple sm")}${link(endpointConsole, "查看北京区接入点")}</div></section>`;
 }
 function render() {
   const p = current();
-  if (sel >= p.shots.length) sel = 0;
+  if (sel >= (isReel(p) ? p.reel?.rows?.length || 0 : p.shots.length)) sel = 0;
   $("#projectTitle").textContent = projectTitle(p);
   const dispatch = document.querySelector(
     ".projectactions [data-action='produce']",
   );
   dispatch.hidden = projectKind(p) === "manual";
-  dispatch.textContent = p.master ? "▶ 查看成片" : "▷ 整案生成";
+  dispatch.textContent = p.master
+    ? "▶ 查看成片"
+    : isReel(p) && !p.reel
+      ? "扫描全片切镜"
+      : isReel(p) && p.shots.length !== p.reel?.rows?.length
+        ? "继续逐镜拆解"
+        : "▷ 整案生成";
   $("#projectMeta").textContent =
     (isDemo() ? "原创样片 · 示例项目" : types[projectKind(p)].name) +
     "　/　" +
     p.brief.ratio +
     "　/　" +
-    (p.shots.length || 0) +
-    " 镜头";
+    (isReel(p)
+      ? (p.reel?.rows?.length || 0) +
+        " 个源镜头 · " +
+        p.shots.length +
+        " 条脚本"
+      : (p.shots.length || 0) + " 镜头");
   $("#projects").innerHTML = store.projects
     .map(
       (x) =>
@@ -349,7 +436,9 @@ function render() {
     errorNotice(p) +
     (tab === "desk"
       ? projectKind(p) === "remix"
-        ? desk(p)
+        ? isReel(p)
+          ? reelDesk(p, step, sel, { esc, act })
+          : desk(p)
         : workbench(p, sel, { esc, act })
       : tab === "library"
         ? library(p) + extras(p, { esc, act })
@@ -412,7 +501,7 @@ function inspect(p, s) {
   return `<p>以上一步的关键帧为首帧，生成 5 秒视频。任务号会保存在当前项目，可稍后查询。</p>${s ? `<div class="detail"><b>镜头运动</b><p>${esc(s.motion)}</p></div>` : ""}${s?.task ? `<div class="clipstatus">任务：${esc(s.task)}<br>状态：${esc(s.status || "queued")}</div>` : ""}${isDemo() ? '<div class="note">演示片由关键帧运镜合成，无方舟调用费用。</div>' : ""}<div class="subactions">${s?.video ? act("clip", "▶ 播放片段") : ""}${isDemo() ? act("to-delivery", "去投放台 →", "btn purple sm") : s?.task && !s.video && !["failed", "expired", "cancelled", "canceled"].includes(s.status) ? act("status", "刷新任务状态", "btn purple sm") : act("run", "提交视频任务", "btn purple sm")}</div>`;
 }
 function library(p) {
-  return `<div class="sectiontitle"><div><div class="micro">ASSET LIBRARY</div><h2>项目素材库</h2></div>${act("import", "导入任务 / 云端结果")}</div><div class="assetgrid">${p.shots.map((s, i) => `<article class="panel assetcard"><div class="preview">${media(p, s, i, "lib" + i)}</div><div class="assetinfo"><div class="assetcap"><span>${s.id} / 05 SEC</span><span>${s.video ? "视频就绪" : s.image ? "关键帧就绪" : "待制作"}</span></div><h3>${esc(s.title)}</h3><p>${esc(s.voice)}</p><div class="subactions">${s.image ? act("still", "查看画面", "btn light sm", `data-index="${i}"`) : ""}${s.video ? act("clip", "播放视频", "btn purple sm", `data-index="${i}"`) : ""}</div></div></article>`).join("") || '<div class="panel blank"><h2>暂无素材</h2><p>完成分镜、画面或视频节点后，素材会自动归入当前项目。</p></div>'}</div>`;
+  return `<div class="sectiontitle"><div><div class="micro">ASSET LIBRARY</div><h2>项目素材库</h2></div>${act("import", "导入任务 / 云端结果")}</div><div class="assetgrid">${p.shots.map((s, i) => `<article class="panel assetcard"><div class="preview">${media(p, s, i, "lib" + i)}</div><div class="assetinfo"><div class="assetcap"><span>${esc(s.id)} / ${genSeconds(s)} SEC</span><span>${s.video ? "视频就绪" : s.image ? "关键帧就绪" : "待制作"}</span></div><h3>${esc(s.title)}</h3><p>${esc(s.voice)}</p><div class="subactions">${s.image ? act("still", "查看画面", "btn light sm", `data-index="${i}"`) : ""}${s.video ? act("clip", "播放视频", "btn purple sm", `data-index="${i}"`) : ""}</div></div></article>`).join("") || '<div class="panel blank"><h2>暂无素材</h2><p>完成分镜、画面或视频节点后，素材会自动归入当前项目。</p></div>'}</div>`;
 }
 function delivery(p) {
   const c = p.campaign;
@@ -444,9 +533,17 @@ function openBrief(fresh = false) {
       const p = creating
         ? newLive(out.brief, out.reference, out.mediaType)
         : origin;
+      const sameFilm =
+        !!history?.reel &&
+        isReel(out) &&
+        (history.reference || history.primaryId) ===
+          (out.reference || out.primaryId);
       Object.assign(p, out);
       if (changed) {
-        p.analysis = null;
+        if (!sameFilm) {
+          p.analysis = null;
+          delete p.reel;
+        }
         p.shots = [];
         delete p.master;
         delete p.qc;
@@ -480,7 +577,22 @@ function editShot() {
   if (!s) return;
   dialog(
     "编辑镜头 " + s.id,
-    `<form id="shotForm" class="fields">${field("title", "镜头名称", s.title, { req: true, max: 80 })}${field("visual", "画面描述 / 文生图提示词", s.visual, { area: true, req: projectKind(current()) !== "manual" })}${field("voice", "口播文案", s.voice, { area: true, req: projectKind(current()) !== "manual" })}${field("motion", "运镜 / 图生视频提示词", s.motion, { area: true, req: projectKind(current()) !== "manual" })}${select("effectLabel", "剪辑效果", effects[fx(s.effect)], Object.values(effects))}<p>${isDemo() ? "示例素材固定；改动的脚本会随投放包导出。" : "修改画面或运镜后，受影响的下游素材将标为待重新生成。"}</p><div class="formerror"></div><div><button class="btn purple sm">保存镜头</button></div></form>`,
+    `<form id="shotForm" class="fields">${field("title", "镜头名称", s.title, { req: true, max: 80 })}${
+      isReel(current())
+        ? field("script", "详细调度脚本", s.script, { area: true, req: true }) +
+          "<p>在文字光标处插入槽位，或直接输入 {{槽位名}}。</p>" +
+          Object.keys(current().kb?.entries || {})
+            .map(
+              (k) =>
+                '<button type="button" class="btn light sm" data-insert-slot="' +
+                esc(k) +
+                '">{{' +
+                esc(k) +
+                "}}</button>",
+            )
+            .join(" ")
+        : ""
+    }${field("visual", "画面描述 / 文生图提示词", s.visual, { area: true, req: projectKind(current()) !== "manual" })}${field("voice", isReel(current()) ? "复刻口播（纯画面可留空）" : "口播文案", s.voice, { area: true, req: !isReel(current()) && projectKind(current()) !== "manual" })}${field("motion", "运镜 / 图生视频提示词", s.motion, { area: true, req: projectKind(current()) !== "manual" })}${select("effectLabel", "剪辑效果", effects[fx(s.effect)], Object.values(effects))}<p>${isDemo() ? "示例素材固定；改动的脚本会随投放包导出。" : "修改画面或运镜后，受影响的下游素材将标为待重新生成。"}</p><div class="formerror"></div><div><button class="btn purple sm">保存镜头</button></div></form>`,
   );
 }
 function playback(full = false, still = false) {
@@ -496,7 +608,7 @@ function playback(full = false, still = false) {
       ? "关键帧 / " + s.id
       : full && isDemo()
         ? "15 秒原创样片"
-        : "5 秒片段 / " + s.id,
+        : genSeconds(s) + " 秒片段 / " + s.id,
     `${still ? `<img src="${esc(u)}" alt="镜头关键帧">` : `<video controls playsinline autoplay src="${esc(u)}"></video>`}<p>${esc(s.title)} · ${esc(s.voice)}</p><a class="link" href="${esc(u)}" target="_blank" rel="noreferrer" download>打开或下载素材 ↗</a>`,
   );
 }
@@ -573,6 +685,10 @@ async function submit(ev) {
     d = Object.fromEntries(fd),
     p = current();
   try {
+    if (f.id.startsWith("reel")) {
+      await reelForm(f, p, sel, reelHooks());
+      return;
+    }
     if (f.id === "shotForm") {
       const s = p.shots[sel],
         img = s.visual !== d.visual,
@@ -700,17 +816,24 @@ async function submit(ev) {
           )
             ? j.reference
             : "");
-      const raw = Array.isArray(j.shots) ? j.shots.slice(0, 3) : [];
+      const source = j.reel ? verifyReel(j.reel) : null;
+      const raw = Array.isArray(j.shots) ? j.shots : [];
+      if (raw.length > (source ? source.rows.length : MAX))
+        throw Error("镜头数量无效。");
+      const linked = source
+        ? creative(source.rows.slice(0, raw.length), raw)
+        : null;
       const shots = raw.map((s, i) => {
         if (!s || typeof s !== "object") throw Error("分镜格式无效。");
         return {
-          id: "S0" + (i + 1),
+          id: "S" + String(i + 1).padStart(2, "0"),
           ...Object.fromEntries(
             ["title", "voice", "visual", "motion"].map((k) => [
               k,
               String(s[k] || "").slice(0, 1800),
             ]),
           ),
+          ...(linked ? linked[i] : {}),
           effect: fx(s.effect),
           image: safemedia(s.image),
           video: safemedia(s.video),
@@ -735,7 +858,11 @@ async function submit(ev) {
           primaryId: primary?.id || "",
           brief: cleanBrief(j.brief),
         };
-        if (!shots.length && !(t === "remix" && manualNotes(j.analysis)))
+        if (
+          !source &&
+          !shots.length &&
+          !(t === "remix" && manualNotes(j.analysis))
+        )
           minimum(cfg);
         q = newLive(cfg.brief, ref, cfg.mediaType);
         Object.assign(q, cfg, {
@@ -747,6 +874,12 @@ async function submit(ev) {
             ]),
           ),
         });
+        if (source) {
+          q.reel = source;
+          q.mediaType = "video";
+          q.kb = knowledge(j.kb?.entries || {}, j.kb?.picks);
+          if (j.legacyReel) q.legacyReel = j.legacyReel;
+        }
         if (j.analysis?.hook)
           q.analysis = Object.fromEntries(
             ["hook", "structure", "visual", "transfer"].map((k) => [
@@ -819,23 +952,49 @@ async function invoke(kind, body) {
 async function runAll() {
   let p = current();
   if (p.master) return handleExtra("master-play");
+  if (isReel(p)) {
+    if (!p.reel || !p.reel.groups || p.shots.length !== p.reel.rows.length) {
+      return reelAction(
+        !p.reel ? "scan" : !p.reel.groups ? "observe" : "script",
+        p,
+        sel,
+        reelHooks(),
+      ).catch((e) => tell(e.message));
+    }
+    try {
+      ready(p);
+    } catch (e) {
+      return tell(e.message);
+    }
+  }
   if (projectKind(p) === "manual") return tell("请选择一个 Agent 工位");
-  const generated = p.shots.length === 3 && p.shots.every((s) => s.video);
+  const generated = p.shots.length > 0 && p.shots.every((s) => s.video);
   if (!generated || isDemo()) {
     if (!directRun && (!health?.configured || !access)) return connect();
   }
-  if (!isDemo() && projectKind(p) !== "idea" && generated) {
+  if (!isDemo() && projectKind(p) !== "idea" && !isReel(p) && generated) {
     tab = "delivery";
     render();
     return tell("三个镜头均已完成，可直接导出投放包");
   }
   if (
     !confirm(
-      (projectKind(p) === "idea"
-        ? "从创意自动制作：1 次脚本与分镜、最多 3 张图、3 段视频，最后在浏览器烘焙特效、字幕与成片。"
-        : "按参考素材制作：最多 1 次拆解、1 次分镜、3 张图、3 段视频。") +
+      (isReel(p)
+        ? "按已审核脚本制作，共 " +
+          p.shots.length +
+          " 镜、待生成 " +
+          p.shots.filter((s) => !s.image).length +
+          " 张图。"
+        : projectKind(p) === "idea"
+          ? "从创意自动制作：1 次脚本与分镜、最多 3 张图、3 段视频，最后在浏览器烘焙特效、字幕与成片。"
+          : "按参考素材制作：最多 1 次拆解、1 次分镜、3 张图、3 段视频。") +
         "只运行未完成步骤。" +
-        budget(remainingVideos(p)) +
+        (isReel(p)
+          ? reelCost(
+              p,
+              p.shots.filter((s) => !s.video && !s.task && !s.uncertain),
+            )
+          : budget(remainingVideos(p))) +
         " 请保持页面可见，可暂停续跑。",
     )
   )
@@ -874,7 +1033,11 @@ async function runAll() {
       },
     });
     tab = "library";
-    tell(p.master ? "成片和质检报告已保存" : "整案制作完成，三个镜头已归档");
+    tell(
+      p.master
+        ? "成片和质检报告已保存"
+        : "整案制作完成，" + p.shots.length + " 个镜头已归档",
+    );
   } catch (e) {
     p.note = e.message;
   } finally {
@@ -890,6 +1053,21 @@ async function runNode(status = false) {
     s = p.shots[sel],
     kind = status ? "status" : ["analyze", "script", "image", "video"][step];
   if (isDemo()) return;
+  if (isReel(p) && step < 2)
+    return reelAction(
+      step === 1 ? "script" : p.reel ? "observe" : "scan",
+      p,
+      sel,
+      reelHooks(),
+    );
+  let chosen = s;
+  if (isReel(p) && s && !status) {
+    try {
+      chosen = resolveShot(s, p.kb);
+    } catch (e) {
+      return tell(e.message);
+    }
+  }
   if (!directRun && (!health?.configured || !access)) return connect();
   if (kind === "script" && !p.analysis) return tell("请先完成参考拆解");
   if (["image", "video", "status"].includes(kind) && !s)
@@ -900,7 +1078,9 @@ async function runNode(status = false) {
       analyze: "运行 VLM 分析参考素材",
       script: "生成三个原创镜头",
       image: "生成当前镜头的一张关键帧",
-      video: "提交一个 5 秒视频任务。" + budget(),
+      video: isReel(p)
+        ? reelCost(p, [s])
+        : "提交一个 5 秒视频任务。" + budget(),
     }[kind];
     if (!confirm(msg + "？将调用你的方舟账户，替换该节点及其下游结果。"))
       return;
@@ -910,7 +1090,7 @@ async function runNode(status = false) {
     reference: p.reference,
     mediaType: p.mediaType,
     analysis: p.analysis,
-    shot: s,
+    shot: chosen,
     image: s?.image,
     id: s?.task,
   };
@@ -957,7 +1137,15 @@ async function copyJob() {
   const p = current();
   if (projectKind(p) === "manual")
     return tell("手动任务请在工位运行；下载任务单可迁移项目。");
+  if (isReel(p)) {
+    try {
+      ready(p);
+    } catch (e) {
+      return tell("云端制作需要已审核的逐镜脚本：" + e.message);
+    }
+  }
   if (
+    !isReel(p) &&
     projectKind(p) === "remix" &&
     !manualNotes(p.analysis) &&
     !p.reference?.startsWith("https://")
@@ -966,7 +1154,8 @@ async function copyJob() {
   const v = JSON.stringify({
     ...bundle(p),
     attachments: [],
-    analysis: manualNotes(p.analysis),
+    analysis: isReel(p) ? p.analysis : manualNotes(p.analysis),
+    ...(isReel(p) ? { shots: p.shots, legacyReel: undefined } : {}),
     reference: p.reference?.startsWith("https://") ? p.reference : "",
     notes: textNotes(p),
     idea: projectKind(p) === "idea" ? direction(p) : "",
@@ -1023,7 +1212,10 @@ async function exportPack() {
   try {
     const c = p.campaign,
       manifest = {
-        version: 2,
+        version: 3,
+        ...(isReel(p)
+          ? { reel: p.reel, kb: p.kb, legacyReel: p.legacyReel }
+          : {}),
         taskType: projectKind(p),
         name: projectTitle(p),
         idea: p.idea || "",
@@ -1040,7 +1232,16 @@ async function exportPack() {
       };
     const rows = [
       ["镜头", "时长秒", "标题", "画面", "口播", "运镜"],
-      ...p.shots.map((s) => [s.id, 5, s.title, s.visual, s.voice, s.motion]),
+      ...p.shots
+        .map((s) => (s.sourceId ? resolveShot(s, p.kb) : s))
+        .map((s) => [
+          s.id,
+          cutSeconds(s),
+          s.title,
+          s.visual,
+          s.voice,
+          s.motion,
+        ]),
     ];
     const e = [
       ["storyboard.csv", csv(rows)],
@@ -1082,19 +1283,7 @@ async function exportPack() {
     if (p.shots.length)
       e.push([
         "captions.srt",
-        p.shots
-          .map(
-            (s, i) =>
-              i +
-              1 +
-              "\n00:00:" +
-              String(i * 5).padStart(2, "0") +
-              ",000 --> 00:00:" +
-              String((i + 1) * 5).padStart(2, "0") +
-              ",000\n" +
-              String(s.voice).replace(/\r?\n/g, " "),
-          )
-          .join("\n\n") + "\n",
+        captions(p.shots.map((s) => (s.sourceId ? resolveShot(s, p.kb) : s))),
       ]);
     const jobs = p.shots.flatMap((s) =>
       [
@@ -1294,6 +1483,10 @@ document.addEventListener("change", (e) => {
   )
     workInput(e);
 });
+document.addEventListener("focusin", (e) => {
+  if (e.target.form?.id === "shotForm" && e.target.tagName === "TEXTAREA")
+    e.target.form.dataset.activeField = e.target.name;
+});
 document.addEventListener("submit", submit);
 document.addEventListener("input", (e) => {
   if (e.target.name === "video" && e.target.form?.id === "directForm")
@@ -1307,6 +1500,19 @@ $("#projects").onchange = (e) => {
   render();
 };
 document.addEventListener("click", async (ev) => {
+  const slot = ev.target.closest("[data-insert-slot]");
+  if (slot && slot.form?.id === "shotForm") {
+    const f = slot.form,
+      el = f.elements[f.dataset.activeField || "visual"];
+    el.setRangeText(
+      "{{" + slot.dataset.insertSlot + "}}",
+      el.selectionStart,
+      el.selectionEnd,
+      "end",
+    );
+    el.focus();
+    return;
+  }
   const preset = ev.target.closest("[data-video-preset]");
   if (
     preset &&
@@ -1351,6 +1557,14 @@ document.addEventListener("click", async (ev) => {
   }
   if (b.dataset.index !== undefined) sel = +b.dataset.index;
   const a = b.dataset.action;
+  if (a.startsWith("reel-")) {
+    try {
+      await reelAction(a.slice(5), current(), sel, reelHooks());
+    } catch (e) {
+      tell(e.message);
+    }
+    return;
+  }
   if (a === "addshot") {
     const p = current();
     if (projectKind(p) !== "manual" || p.shots.length >= 3) return;
@@ -1387,8 +1601,13 @@ document.addEventListener("click", async (ev) => {
       render();
       await runNode(false);
     }
-  } else if (a === "manual-analysis") await manualAnalysis();
-  else if (a === "disconnect") {
+  } else if (a === "manual-analysis") {
+    if (isReel(current())) {
+      step = 0;
+      render();
+      tell("请在原片时间线逐镜校对。");
+    } else await manualAnalysis();
+  } else if (a === "disconnect") {
     directRun = null;
     directSecret = "";
     access = "";

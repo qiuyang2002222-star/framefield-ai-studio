@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       brief:
-        description: "从中台复制复刻或 Idea 任务 JSON（只有复刻必须提供 HTTPS 参考素材）"
+        description: "从中台复制复刻或 Idea 任务 JSON（视频需先完成逐镜脚本）"
         required: true
         type: string
 permissions:

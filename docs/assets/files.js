@@ -208,23 +208,5 @@ export async function referenceInput(p) {
   const b = await getBlob(a.id);
   if (a.kind === "image")
     return { reference: await jpeg(b), mediaType: "image" };
-  const { v, stop } = await videoObject(b);
-  try {
-    const frames = [];
-    for (const f of [0.1, 0.5, 0.9]) {
-      const when = Math.min(
-        v.duration - 0.001,
-        Math.max(0.001, v.duration * f),
-      );
-      if (Math.abs(v.currentTime - when) > 0.0005) {
-        const seek = eventOn(v, "seeked");
-        v.currentTime = when;
-        await seek;
-      }
-      frames.push(frame(v, v.videoWidth, v.videoHeight));
-    }
-    return { frames, mediaType: "frames" };
-  } finally {
-    stop();
-  }
+  throw Error("视频请在全片拆解工作台运行切镜。");
 }

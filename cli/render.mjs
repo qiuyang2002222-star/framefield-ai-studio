@@ -1,6 +1,7 @@
+import { isReel, ready, resolveShot, creative } from "../docs/assets/reel.js";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createArk, brief, models } from "../lib/ark.mjs";
+import { createArk, brief, models, media } from "../lib/ark.mjs";
 import { assemble } from "../lib/assemble.mjs";
 import {
   kind,
@@ -23,8 +24,10 @@ if (taskType === "manual")
 const idea = direction(input),
   notes = String(input.notes || textNotes(input)).slice(0, 8000);
 if (taskType === "idea" && !idea) throw Error("Idea 项目需要创作想法。");
+const reel = isReel(input);
+if (reel) ready(input);
 const observation = taskType === "remix" ? manualNotes(input.analysis) : null;
-if (taskType === "remix" && !input.reference && !observation)
+if (!reel && taskType === "remix" && !input.reference && !observation)
   throw Error(
     "云端复刻需要提供 HTTPS 参考素材链接。使用本机上传参考时，请在网页运行或补上链接。",
   );
@@ -51,7 +54,23 @@ async function download(url, name) {
   return name;
 }
 try {
-  if (observation) log.analysis = observation;
+  if (reel) {
+    log.reel = input.reel;
+    log.kb = input.kb;
+    log.analysis = input.analysis;
+    log.shots = creative(input.reel.rows, input.shots).map((s, i) => {
+      const old = input.shots[i];
+      return {
+        ...s,
+        ...(old.image ? { image: media(old.image) } : {}),
+        ...(old.video ? { video: media(old.video) } : {}),
+        ...(old.task && /^[\w-]{1,180}$/.test(old.task)
+          ? { task: old.task }
+          : {}),
+        ...(old.uncertain ? { uncertain: true } : {}),
+      };
+    });
+  } else if (observation) log.analysis = observation;
   else if (taskType === "remix")
     log.analysis = await run("analyze", {
       brief: b,
@@ -60,16 +79,38 @@ try {
       notes,
     });
   await save();
-  log.shots = (
-    await run("script", { brief: b, analysis: log.analysis, idea, notes })
-  ).shots;
+  if (!reel)
+    log.shots = (
+      await run("script", { brief: b, analysis: log.analysis, idea, notes })
+    ).shots;
   await save();
   for (const s of log.shots) {
+    const chosen = reel ? resolveShot(s, input.kb) : s;
     console.log("正在制作 " + s.id);
-    s.image = (await run("image", { brief: b, shot: s })).url;
+    if (!s.image)
+      s.image = (await run("image", { brief: b, shot: chosen })).url;
     s.imageFile = await download(s.image, s.id + ".jpg");
     await save();
-    s.task = (await run("video", { brief: b, shot: s, image: s.image })).id;
+    if (s.video) {
+      s.videoFile = await download(s.video, s.id + ".mp4");
+      await save();
+      continue;
+    }
+    if (!s.task) {
+      if (s.uncertain)
+        throw Error(s.id + " 上次提交结果未知，请先核对方舟记录。");
+      s.uncertain = true;
+      await save();
+      try {
+        s.task = (
+          await run("video", { brief: b, shot: chosen, image: s.image })
+        ).id;
+        delete s.uncertain;
+      } catch (e) {
+        if (e.status && e.status < 500) delete s.uncertain;
+        throw e;
+      }
+    }
     await save();
     let done = false;
     for (let i = 0; i < 120; i++) {
@@ -91,7 +132,7 @@ try {
   }
   await assemble(out, log);
   await save();
-  console.log("三组素材、15 秒合片与字幕已归档。");
+  console.log(log.shots.length + " 镜素材、合片与字幕已归档。");
 } catch (e) {
   log.error = e.message;
   await save();

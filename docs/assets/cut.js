@@ -1,9 +1,12 @@
+import { resolveShot, cutSeconds } from "./reel.js";
 import { getBlob, videoObject } from "./files.js";
 import { fx } from "./projects.js";
 export function timeline(p) {
   const fromShots = (p.shots || [])
       .filter((s) => s.video)
+      .map((s) => (s.sourceId ? resolveShot(s, p.kb) : s))
       .map((s) => ({
+        limit: cutSeconds(s),
         url: s.video,
         caption: s.voice || "",
         effect: fx(s.effect),
@@ -125,7 +128,7 @@ export async function renderCut(
       if (cancelled()) throw Error("剪辑已暂停。");
       progress("读取视频：" + c.name);
       const item = await videoObject(await clipBlob(c));
-      opened.push({ ...item, c, d: Math.min(5, item.v.duration) });
+      opened.push({ ...item, c, d: Math.min(c.limit || 5, item.v.duration) });
       if (ac) {
         const src = ac.createMediaElementSource(item.v);
         src.connect(audio);

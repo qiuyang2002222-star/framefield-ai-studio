@@ -10,7 +10,7 @@ import { zip } from "../docs/assets/zip.js";
 const wrap = (x) => ({
   choices: [{ message: { content: JSON.stringify(x) } }],
 });
-test("四节点交接：参考视频 → 三镜头 → 指定比例关键帧 → 首帧视频任务 → 查询成片", async () => {
+test("四节点交接：参考图片 → 三镜头 → 指定比例关键帧 → 首帧视频任务 → 查询成片", async () => {
   const calls = [],
     answers = [
       wrap(analysis),
@@ -35,8 +35,8 @@ test("四节点交接：参考视频 → 三镜头 → 指定比例关键帧 →
   );
   const a = await run("analyze", {
       brief,
-      mediaType: "video",
-      reference: "https://assets.example.com/ref.mp4",
+      mediaType: "image",
+      reference: "https://assets.example.com/ref.jpg",
     }),
     script = await run("script", { brief, analysis: a }),
     image = await run("image", { brief, shot: script.shots[1] }),
@@ -46,7 +46,7 @@ test("四节点交接：参考视频 → 三镜头 → 指定比例关键帧 →
       image: image.url,
     }),
     done = await run("status", job);
-  assert.equal(calls[0][2].messages[1].content[0].type, "video_url");
+  assert.equal(calls[0][2].messages[1].content[0].type, "image_url");
   assert.equal(calls[0][2].model, "ep-unit-vision");
   assert.equal(script.shots[2].id, "S03");
   assert.equal(calls[2][2].size, "2560x1440");

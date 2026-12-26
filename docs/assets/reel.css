@@ -1,0 +1,86 @@
+.reelsteps {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.reelsteps button,
+.reellist button {
+  background: #fff;
+  border: 1px solid #dcdad4;
+  color: inherit;
+  border-radius: 8px;
+  padding: 11px 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.reelsteps .active,
+.reellist .active {
+  background: #eeebff;
+  border-color: #7e67d8;
+}
+.reelsteps small,
+.reellist b {
+  color: #6851ae;
+}
+.reelgrid {
+  display: grid;
+  grid-template-columns: minmax(235px, 0.75fr) minmax(0, 1.65fr);
+  gap: 16px;
+  align-items: start;
+}
+.reellist {
+  display: grid;
+  gap: 5px;
+  max-height: 70vh;
+  overflow: auto;
+  padding: 10px;
+}
+.reellist button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 8px;
+}
+.reellist span {
+  font-variant-numeric: tabular-nums;
+}
+.reellist small {
+  grid-column: 1/-1;
+  color: #4c4944;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reelbody p,
+.reelbody b {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.reelbody hr {
+  margin: 22px 0;
+  border: 0;
+  border-top: 1px solid #dad8d2;
+}
+.reelbody .detail {
+  margin-top: 10px;
+}
+.reelbody .subactions {
+  flex-wrap: wrap;
+}
+.reelbody h2 {
+  margin: 6px 0 10px;
+}
+.reelgrid .inspector {
+  padding: 20px;
+}
+@media (max-width: 760px) {
+  .reelgrid {
+    grid-template-columns: 1fr;
+  }
+  .reellist {
+    max-height: 210px;
+  }
+  .reelsteps button {
+    flex: 1 1 42%;
+  }
+}
