@@ -17,7 +17,14 @@ import {
   modelFault,
   validateRoutes,
   brief as cleanBrief,
-} from "./ark.js?rev=20261226-models";
+} from "./ark.js?rev=20261226-economy";
+import {
+  presets,
+  quoteText,
+  remainingVideos,
+  PRICE_URL,
+  ACTIVATION_URL,
+} from "./video-budget.js";
 import {
   types,
   agents,
@@ -28,7 +35,8 @@ import {
   direction,
   textNotes,
   minimum,
-} from "./projects.js";
+  manualNotes,
+} from "./projects.js?rev=20261226-economy";
 import { openProjectEditor } from "./composer.js";
 import {
   referenceInput,
@@ -204,6 +212,63 @@ function counts(p) {
   ];
 }
 const endpointConsole = "https://ark.volcengine.com/region:cn-beijing/endpoint";
+function activeVideo() {
+  return directRun
+    ? directModels.video
+    : health?.configured
+      ? health.models?.video
+      : directModels.video;
+}
+function budget(count = 1) {
+  return quoteText(activeVideo(), current().brief?.ratio, count);
+}
+function presetRows() {
+  return Object.entries(presets)
+    .map(
+      ([id, v]) =>
+        `<button type="button" class="btn light sm" data-video-preset="${esc(id)}">${esc(v.name)} · 480p</button>`,
+    )
+    .join(" ");
+}
+function formQuote(f) {
+  const box = f.querySelector("[data-video-quote]");
+  if (box)
+    box.textContent = quoteText(
+      f.elements.video.value.trim(),
+      current().brief.ratio,
+    );
+}
+async function manualAnalysis() {
+  const p = current();
+  if (projectKind(p) !== "remix" || p.analysis || p.shots.length)
+    return tell("当前项目已有创作结果。");
+  dialog(
+    "手动记录参考拆解",
+    `<form class="fields" id="manualAnalysis"><p>根据自己的观察记录参考广告。保存后可继续分镜；此步骤不调用模型，后续模型仍需单独开通。</p><div id="referenceReview" aria-live="polite">正在读取原项目素材…</div>${field("hook", "开场如何抓住注意力（必填）", "", { area: true, req: true, max: 1800 })}${field("structure", "镜头顺序与节奏（选填）", "", { area: true })}${field("visual", "构图、光色或运动（选填）", "", { area: true })}${field("transfer", "希望借鉴什么（选填）", "", { area: true })}<div class="formerror" role="alert"></div><div><button class="btn purple sm">保存手动拆解</button></div></form>`,
+  );
+  const box = $("#referenceReview");
+  try {
+    const ref = await referenceInput(p);
+    if (!box.isConnected) return;
+    if (ref.mediaType === "frames")
+      box.innerHTML =
+        '<small>参考视频：前、中、后三帧</small><div style="display:flex;gap:4px">' +
+        ref.frames
+          .map(
+            (u, i) =>
+              `<img style="width:32%;object-fit:contain;max-height:150px" src="${esc(u)}" alt="视频抽样帧 ${i + 1}">`,
+          )
+          .join("") +
+        "</div>";
+    else if (ref.reference)
+      box.innerHTML =
+        ref.mediaType === "video"
+          ? `<video controls playsinline preload="metadata" src="${esc(ref.reference)}"></video>`
+          : `<img src="${esc(ref.reference)}" alt="本次参考素材" style="max-height:160px">`;
+  } catch {
+    box.textContent = "当前浏览器无法预览素材，仍可按你的观察填写。";
+  }
+}
 function repairSlot(p) {
   if (Object.hasOwn(labels, p.failedRoute)) return p.failedRoute;
   // Legacy messages contained only the error code. Do not present a guessed ID as observed.
@@ -223,6 +288,14 @@ function errorNotice(p) {
         "模型或接入点错误") +
       "。旧版没有记录实际请求的模型 ID。"
     : p.note;
+  if (/\bModelNotOpen\b/.test(p.note)) {
+    const canAnalyze =
+      slot === "vlm" &&
+      projectKind(p) === "remix" &&
+      !p.analysis &&
+      !p.shots.length;
+    return `<section class="note route-alert" role="alert"><strong>方舟账号尚未开通${slot ? esc(labels[slot].split(" / ")[0]) : "该节点"}使用的模型</strong><p>${esc(message)}</p><p>用此 API Key 所属账号查看「开通管理」。确认目标模型已开通后，只重试失败的节点；已有素材保留。</p><div class="subactions">${link(ACTIVATION_URL, "去方舟开通管理")}${act("repair-route", "改用已开通的模型", "btn light sm")}${canAnalyze ? act("retry-vlm", "已开通，重试参考拆解", "btn purple sm") + act("manual-analysis", "手动记录拆解（免费）", "subtle") : ""}</div></section>`;
+  }
   return `<section class="note route-alert" role="alert"><strong>核对模型或推理接入点</strong><p>${esc(message)}</p><div class="subactions">${act("repair-route", slot ? "修改" + labels[slot].split(" / ")[0] + "模型" : "检查模型设置", "btn purple sm")}${link(endpointConsole, "查看北京区接入点")}</div></section>`;
 }
 function render() {
@@ -310,7 +383,7 @@ function inspect(p, s) {
     " " +
     act("connect", "运行设置", "subtle");
   if (step === 0)
-    return `<p>分析参考广告的注意力钩子、叙事节奏和可迁移的方法。</p>${
+    return `<p>${p.analysis?.source === "manual" ? "来源：你的手动观察（未调用 VLM）。" : "分析参考广告的注意力钩子、叙事节奏和可迁移的方法。"}</p>${
       p.analysis
         ? Object.entries({
             hook: "开场钩子",
@@ -432,7 +505,7 @@ async function connect(focusSlot = "") {
     const envName = "ARK_" + focusSlot.toUpperCase() + "_MODEL";
     dialog(
       "修正私有服务模型",
-      `<p>错误来自你的私有中台服务。请将服务端 <code>${envName}</code> 改为此 Key 已开通的模型 ID 或同项目的接入点 ID，再重启服务并重试该节点。</p><p>当前配置：<code>${esc(health.models?.[focusSlot] || "未提供")}</code><br>官方迁移型号：<code>${esc(defaults[focusSlot])}</code></p>${link(endpointConsole, "查看北京区接入点")}`,
+      `<p>错误来自你的私有中台服务。请将服务端 <code>${envName}</code> 改为此 Key 已开通的模型 ID 或同项目的接入点 ID，再重启服务并重试该节点。</p><p>当前配置：<code>${esc(health.models?.[focusSlot] || "未提供")}</code><br>中台默认型号：<code>${esc(defaults[focusSlot])}</code></p>${link(endpointConsole, "查看北京区接入点")}`,
     );
     return;
   }
@@ -450,7 +523,7 @@ async function connect(focusSlot = "") {
     `<h3>个人直连 · 本次会话</h3>
      <p>输入你自己的方舟 API Key，直接在此网页制作。Key 仅保留在页面内存，随请求发送至 <code>ark.cn-beijing.volces.com</code>；刷新或断开即清除。GitHub、项目文件与导出的投放包均不会收到它。</p>
      ${directRun ? `<div class="note">当前会话已连接。修改模型时可沿用现有 Key。${act("disconnect", "断开并清除 Key", "subtle")}</div>` : ""}
-     <form class="fields" id="directForm"><label>${directRun ? "更换方舟 API Key（选填）" : "方舟 API Key"}<input name="key" type="password" autocomplete="off" spellcheck="false" ${directRun ? "" : "required"} placeholder="${directRun ? "留空沿用本次会话的 Key" : "仅在自己的设备上输入"}"></label><details ${focusSlot || directRun ? "open" : ""}><summary>模型与接入点 · 北京区</summary><div class="fields"><p class="help">默认值是官方迁移型号，是否开通取决于你的账号。也可从 ${link(endpointConsole, "方舟在线推理")} 复制同一项目中具有相应能力的接入点 ID。</p>${Object.entries(
+     <form class="fields" id="directForm"><label>${directRun ? "更换方舟 API Key（选填）" : "方舟 API Key"}<input name="key" type="password" autocomplete="off" spellcheck="false" ${directRun ? "" : "required"} placeholder="${directRun ? "留空沿用本次会话的 Key" : "仅在自己的设备上输入"}"></label><details ${focusSlot || directRun ? "open" : ""}><summary>模型与接入点 · 北京区</summary><div class="fields"><p class="help">如需开通模型，前往 ${link(ACTIVATION_URL, "方舟开通管理")}，以当前 Key 所属账号的状态为准。也可从 ${link(endpointConsole, "方舟在线推理")} 复制同一项目中具有相应能力的接入点 ID。</p>${Object.entries(
        directModels,
      )
        .map(([k, v]) =>
@@ -461,7 +534,7 @@ async function connect(focusSlot = "") {
        )
        .join(
          "",
-       )}</div></details><div class="formerror" role="alert"></div><div><button class="btn purple sm">${directRun ? "保存模型设置" : "启用本次直连"}</button> ${link("https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey", "方舟密钥管理")}</div></form>
+       )}${focusSlot === "vlm" ? '<label><span><input type="checkbox" name="useVisionForScript" style="width:auto"> 同时用于分镜和提示词（需支持文本生成）</span></label>' : ""}<div class="detail"><b>视频省钱预设</b><div class="subactions">${presetRows()}</div><p data-video-quote>${esc(quoteText(directModels.video, p.brief.ratio))}</p>${link(PRICE_URL, "查看公示价格")}</div></div></details><div class="formerror" role="alert"></div><div><button class="btn purple sm">${directRun ? "保存模型设置" : "启用本次直连"}</button> ${link("https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey", "方舟密钥管理")}</div></form>
      <p>示例素材免费浏览。点击「整案生成」后会先显示本次调用范围，再按你账户的用量计费。</p>
      ${health?.configured ? '<details><summary>使用私有服务端已有密钥</summary><form class="fields" id="accessForm"><label>工作台口令<input type="password" name="access" autocomplete="off" required></label><div><button class="btn light sm">连接私有服务</button></div></form></details>' : ""}
      <details><summary>后台长任务 / GitHub Actions</summary><p>在 ${link(secrets, "仓库 Secrets")} 添加 ARK_API_KEY；若仓库还没有工作流，先 ${link(install, "安装工作流")} 并提交。复制任务 JSON，前往 ${link(repo + "/actions", "Actions")} 的 Framefield creative production → Run workflow 粘贴。云任务可以关闭页面，完成后下载三段视频、合片、字幕与项目文件。公开仓库请仅使用可公开的简报。</p></details>
@@ -514,6 +587,28 @@ async function submit(ev) {
       close();
       tell("镜头已保存");
     }
+    if (f.id === "manualAnalysis") {
+      if (projectKind(p) !== "remix" || p.analysis || p.shots.length)
+        throw Error("项目状态已变化，请重新查看。");
+      const fields = Object.fromEntries(
+        ["hook", "structure", "visual", "transfer"].map((k) => [
+          k,
+          String(d[k] || "")
+            .trim()
+            .slice(0, 1800),
+        ]),
+      );
+      if (!fields.hook) throw Error("请先填写开场观察。");
+      p.analysis = { ...fields, source: "manual" };
+      delete p.failedRoute;
+      delete p.failedVia;
+      p.note = "";
+      step = 1;
+      sel = 0;
+      tab = "desk";
+      close();
+      tell("已保存手动拆解；未调用方舟。");
+    }
     if (f.id === "accessForm") {
       directRun = null;
       directSecret = "";
@@ -531,7 +626,10 @@ async function submit(ev) {
       if (secret.length < 12 || secret.length > 800 || /\s/.test(secret))
         throw Error("请输入完整的方舟 API Key。");
       const changed = !!directRun;
-      const routes = validateRoutes(d);
+      const routes = validateRoutes({
+        ...d,
+        llm: d.useVisionForScript === "on" ? d.vlm : d.llm,
+      });
       if (Object.values(routes).includes(secret))
         throw Error("模型栏应填写模型 ID 或 ep- 接入点，不能填写 Key。");
       directModels = routes;
@@ -630,7 +728,8 @@ async function submit(ev) {
           primaryId: primary?.id || "",
           brief: cleanBrief(j.brief),
         };
-        if (!shots.length) minimum(cfg);
+        if (!shots.length && !(t === "remix" && manualNotes(j.analysis)))
+          minimum(cfg);
         q = newLive(cfg.brief, ref, cfg.mediaType);
         Object.assign(q, cfg, {
           shots,
@@ -648,6 +747,7 @@ async function submit(ev) {
               String(j.analysis[k] || "").slice(0, 2500),
             ]),
           );
+        if (manualNotes(j.analysis)) q.analysis = manualNotes(j.analysis);
         if (j.campaign)
           for (const k of Object.keys(campaignDefaults))
             if (typeof j.campaign[k] === typeof campaignDefaults[k])
@@ -727,7 +827,9 @@ async function runAll() {
       (projectKind(p) === "idea"
         ? "从创意自动制作：1 次脚本与分镜、最多 3 张图、3 段视频，最后在浏览器烘焙特效、字幕与成片。"
         : "按参考素材制作：最多 1 次拆解、1 次分镜、3 张图、3 段视频。") +
-        "只运行未完成步骤，模型按方舟用量计费。请保持页面可见，可暂停续跑。",
+        "只运行未完成步骤。" +
+        budget(remainingVideos(p)) +
+        " 请保持页面可见，可暂停续跑。",
     )
   )
     return;
@@ -791,7 +893,7 @@ async function runNode(status = false) {
       analyze: "运行 VLM 分析参考素材",
       script: "生成三个原创镜头",
       image: "生成当前镜头的一张关键帧",
-      video: "提交一个 5 秒视频任务",
+      video: "提交一个 5 秒视频任务。" + budget(),
     }[kind];
     if (!confirm(msg + "？将调用你的方舟账户，替换该节点及其下游结果。"))
       return;
@@ -848,11 +950,17 @@ async function copyJob() {
   const p = current();
   if (projectKind(p) === "manual")
     return tell("手动任务请在工位运行；下载任务单可迁移项目。");
-  if (projectKind(p) === "remix" && !p.reference?.startsWith("https://"))
+  if (
+    projectKind(p) === "remix" &&
+    !manualNotes(p.analysis) &&
+    !p.reference?.startsWith("https://")
+  )
     return tell("云端复刻需要 HTTPS 参考链接；本机附件可直接在网页运行。");
   const v = JSON.stringify({
     ...bundle(p),
     attachments: [],
+    analysis: manualNotes(p.analysis),
+    reference: p.reference?.startsWith("https://") ? p.reference : "",
     notes: textNotes(p),
     idea: projectKind(p) === "idea" ? direction(p) : "",
   });
@@ -1113,7 +1221,9 @@ async function handleExtra(action, b) {
               (replace ? "将替换当前结果及其下游素材。" : "") +
                 "运行 " +
                 agents[p.agent || "script"][0] +
-                " 将调用你的方舟账户，继续吗？",
+                " 将调用你的方舟账户。" +
+                (op === "video" ? budget() : "") +
+                "继续吗？",
             )
           )
             return false;
@@ -1178,6 +1288,10 @@ document.addEventListener("change", (e) => {
     workInput(e);
 });
 document.addEventListener("submit", submit);
+document.addEventListener("input", (e) => {
+  if (e.target.name === "video" && e.target.form?.id === "directForm")
+    formQuote(e.target.form);
+});
 $("#projects").onchange = (e) => {
   if (busy) return;
   store.current = e.target.value;
@@ -1186,6 +1300,16 @@ $("#projects").onchange = (e) => {
   render();
 };
 document.addEventListener("click", async (ev) => {
+  const preset = ev.target.closest("[data-video-preset]");
+  if (
+    preset &&
+    preset.form?.id === "directForm" &&
+    Object.hasOwn(presets, preset.dataset.videoPreset)
+  ) {
+    preset.form.elements.video.value = preset.dataset.videoPreset;
+    formQuote(preset.form);
+    return;
+  }
   if (ev.target.closest("#pauseBatch")) {
     pauseBatch = true;
     tell("当前请求返回后暂停；已提交的视频任务会继续处理。");
@@ -1249,6 +1373,14 @@ document.addEventListener("click", async (ev) => {
     playback(a === "play", a === "still");
   else if (a === "connect") await connect();
   else if (a === "repair-route") await connect(repairSlot(current()));
+  else if (a === "retry-vlm") {
+    if (projectKind(current()) === "remix" && !current().analysis) {
+      tab = "desk";
+      step = 0;
+      render();
+      await runNode(false);
+    }
+  } else if (a === "manual-analysis") await manualAnalysis();
   else if (a === "disconnect") {
     directRun = null;
     directSecret = "";

@@ -2,7 +2,12 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createArk, brief, models } from "../lib/ark.mjs";
 import { assemble } from "../lib/assemble.mjs";
-import { kind, direction, textNotes } from "../docs/assets/projects.js";
+import {
+  kind,
+  direction,
+  textNotes,
+  manualNotes,
+} from "../docs/assets/projects.js";
 const input = JSON.parse(
     process.env.BRIEF_JSON ||
       (await readFile(process.argv[2] || "brief.json", "utf8")),
@@ -18,7 +23,8 @@ if (taskType === "manual")
 const idea = direction(input),
   notes = String(input.notes || textNotes(input)).slice(0, 8000);
 if (taskType === "idea" && !idea) throw Error("Idea 项目需要创作想法。");
-if (taskType === "remix" && !input.reference)
+const observation = taskType === "remix" ? manualNotes(input.analysis) : null;
+if (taskType === "remix" && !input.reference && !observation)
   throw Error(
     "云端复刻需要提供 HTTPS 参考素材链接。使用本机上传参考时，请在网页运行或补上链接。",
   );
@@ -45,7 +51,8 @@ async function download(url, name) {
   return name;
 }
 try {
-  if (taskType === "remix")
+  if (observation) log.analysis = observation;
+  else if (taskType === "remix")
     log.analysis = await run("analyze", {
       brief: b,
       reference: input.reference,

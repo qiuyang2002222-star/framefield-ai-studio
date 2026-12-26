@@ -8,12 +8,12 @@ const mock =
     capture.push({ url, body: opts.body && JSON.parse(opts.body) });
     return Response.json(value, options);
   };
-test("默认节点与官方迁移目标和 .env 模板一致；专用接入点优先", async () => {
+test("默认节点与当前生产配置和 .env 模板一致；专用接入点优先", async () => {
   const expected = {
     vlm: "doubao-seed-2-0-lite-260428",
     llm: "doubao-seed-2-0-lite-260428",
     image: "doubao-seedream-5-0-pro-260628",
-    video: "doubao-seedance-2-0-mini-260615",
+    video: "doubao-seedance-2-6-flash-261215",
   };
   assert.deepEqual(defaults, expected);
   assert.deepEqual(validateRoutes(expected), expected);

@@ -53,9 +53,13 @@ node --env-file=.env server.mjs
 | VLM 参考拆解 | ARK_VLM_MODEL / doubao-seed-2-0-lite-260428           | POST /chat/completions；image_url 或 video_url                         |
 | LLM 分镜     | ARK_LLM_MODEL / doubao-seed-2-0-lite-260428           | POST /chat/completions；三镜头 JSON                                    |
 | 文生图       | ARK_IMAGE_MODEL / doubao-seedream-5-0-pro-260628     | POST /images/generations                                               |
-| 图生视频     | ARK_VIDEO_MODEL / doubao-seedance-2-0-mini-260615 | POST /contents/generations/tasks；GET /contents/generations/tasks/{id} |
+| 图生视频     | ARK_VIDEO_MODEL / doubao-seedance-2-6-flash-261215 | 480p、5 秒、首帧自适应；POST /contents/generations/tasks；GET /contents/generations/tasks/{id} |
 
-这些是按[方舟模型下线公告（第九、十批）](https://docs.volcengine.com/docs/82379/1350667)更新的默认值，不是账号开通凭证。参考拆解、分镜原默认模型已于 2026-09-21 下线，图像原默认模型已于 2026-11-24 下线，视频原默认模型已于 2026-09-21 下线。私有服务已有的环境变量和 Actions Variables 仍优先生效，若此前复制了旧默认值请一并更新。
+视频节点默认使用 **Seedance 2.6 Flash / 480p**，也可选 **2.0 Mini / 480p**。按[方舟公示价](https://docs.volcengine.com/docs/82379/1544106)（2026-12-26，北京区在线推理、5 秒、9:16 或 16:9、输入不含视频），单条视频的刊例估价分别为 **¥1.49** 和 **¥1.16**，原 Mini 默认 720p 约 **¥2.48**。节省主要来自降低生成分辨率；不含其他模型费用、活动或合同折扣。Flash 首帧任务沿用首帧画幅，实际费用取决于实际 token 数与账号结算价。自定义 ep- 接入点不显示未经核实的估价。已提交的视频任务只查状态，不因更换预设而重提。
+
+默认型号不代表账号已开通。[下线公告](https://docs.volcengine.com/docs/82379/1350667)与[模型目录](https://docs.volcengine.com/docs/82379/1330310)可用于核对公共版本；环境变量及 Actions Variables 仍优先于网页默认值。
+
+**ModelNotOpen** 表示该 Key 所属账号尚未开通返回的目标模型。请在北京区[开通管理](https://ark.volcengine.com/region:cn-beijing/openManagement)核对该模型后重试原节点，或选择已开通的同能力模型。换视频模型不会修复 VLM 的开通问题。也可在原项目手动填写参考拆解并继续；脚本、图像和视频的云端调用仍需相应权限。
 
 如出现 [InvalidEndpointOrModel.NotFound](https://docs.volcengine.com/docs/82379/1299023)，请检查错误中的实际模型 ID。网页直连可在原项目点击「修改…模型」，填写当前 Key 在北京区同项目可访问的模型或接入点，保存后重试单个节点。在同一个已连接的页面修改模型无需重填 Key；刷新页面后需重新连接。保存配置不会重试或产生推理费用。
 

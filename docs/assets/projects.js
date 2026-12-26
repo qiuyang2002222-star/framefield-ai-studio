@@ -24,6 +24,20 @@ export const agents = {
   qa: ["质检 Agent", "核对素材可读性、成片画幅、时长与交付缺项。"],
 };
 export const effects = { cut: "硬切", fade: "淡入淡出", push: "缓慢推近" };
+export function manualNotes(a) {
+  if (a?.source !== "manual" || !String(a.hook || "").trim()) return null;
+  return {
+    source: "manual",
+    ...Object.fromEntries(
+      ["hook", "structure", "visual", "transfer"].map((k) => [
+        k,
+        String(a[k] || "")
+          .trim()
+          .slice(0, 1800),
+      ]),
+    ),
+  };
+}
 export const fx = (v) => (Object.hasOwn(effects, v) ? v : "cut");
 export const kind = (p) =>
   Object.hasOwn(types, p?.taskType) ? p.taskType : "remix";

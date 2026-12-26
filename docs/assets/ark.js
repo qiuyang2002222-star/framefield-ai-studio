@@ -1,10 +1,11 @@
 import { fx } from "./projects.js";
+import { FLASH, MINI, videoOptions } from "./video-budget.js";
 export const BASE = "https://ark.cn-beijing.volces.com/api/v3";
 export const defaults = {
   vlm: "doubao-seed-2-0-lite-260428",
   llm: "doubao-seed-2-0-lite-260428",
   image: "doubao-seedream-5-0-pro-260628",
-  video: "doubao-seedance-2-0-mini-260615",
+  video: FLASH,
 };
 export const labels = {
   vlm: "参考拆解 / VLM",
@@ -19,7 +20,7 @@ export const modelFault = (value) =>
 const retired = {
   "doubao-seed-1-6-250615": defaults.vlm,
   "doubao-seedream-4-5-251128": defaults.image,
-  "doubao-seedance-1-5-pro-251215": defaults.video,
+  "doubao-seedance-1-5-pro-251215": MINI,
 };
 export function validateRoutes(input) {
   return Object.fromEntries(
@@ -166,18 +167,20 @@ export function createArk(env = globalThis.process?.env || {}, send = fetch) {
           ? body.model
           : null;
       const detail =
-        slot && modelFault(code)
-          ? (code === "InvalidEndpointOrModel.NotFound"
-              ? "该模型或接入点不存在，或当前 Key 无权访问。"
-              : "当前账号或 Key 尚不能使用这项模型服务。") +
-            "请核对北京区同一项目中已开通的模型或可用的 ep- 接入点。"
-          : r.status === 401
-            ? "请核对方舟 API Key。"
-            : r.status === 429
-              ? "请求受限，请检查限额或稍后重试。"
-              : !slot && r.status === 404
-                ? "请核对视频任务号及其所属账号。"
-                : "请核对本次请求的配置与参数。";
+        slot && code === "ModelNotOpen"
+          ? "方舟返回：当前账号未开通此模型服务。请用这个 API Key 所属账号，在北京区「开通管理」核对该模型，或换成该账号已经开通的同能力模型。"
+          : slot && modelFault(code)
+            ? (code === "InvalidEndpointOrModel.NotFound"
+                ? "该模型或接入点不存在，或当前 Key 无权访问。"
+                : "当前账号或 Key 尚不能使用这项模型服务。") +
+              "请核对北京区同一项目中已开通的模型或可用的 ep- 接入点。"
+            : r.status === 401
+              ? "请核对方舟 API Key。"
+              : r.status === 429
+                ? "请求受限，请检查限额或稍后重试。"
+                : !slot && r.status === 404
+                  ? "请核对视频任务号及其所属账号。"
+                  : "请核对本次请求的配置与参数。";
       const e = new ApiError(
         (slot ? labels[slot] : "视频任务查询") +
           "：方舟 HTTP " +
@@ -345,8 +348,7 @@ export function createArk(env = globalThis.process?.env || {}, send = fetch) {
               role: "first_frame",
             },
           ],
-          ratio: b.ratio,
-          duration: 5,
+          ...videoOptions(ids.video, b.ratio),
           watermark: true,
         },
         "video",
