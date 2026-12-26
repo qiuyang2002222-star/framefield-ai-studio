@@ -18,7 +18,7 @@ import {
   handoff,
   editSrt,
   reviewHints,
-} from "./post-model.js?rev=post1";
+} from "./post-model.js?rev=cutroom5";
 import {
   engineLink,
   queue,
@@ -29,14 +29,14 @@ import {
   fileURL,
   trustedMedia,
   identity,
-} from "./engine-client.js?rev=post1";
-import { sourceBlob } from "./reel-media.js?rev=post1";
-import { jpeg, getBlob } from "./files.js?rev=post1";
+} from "./engine-client.js?rev=cutroom5";
+import { sourceBlob } from "./reel-media.js?rev=cutroom5";
+import { jpeg, getBlob } from "./files.js?rev=cutroom5";
 import {
   decodeScripts,
   applyExternal,
   capsuleBoard,
-} from "./skill-io.js?rev=post1";
+} from "./skill-io.js?rev=cutroom5";
 const labels = {
   image: "文生图 · 正向",
   imageNegative: "文生图 · 负向",
@@ -500,7 +500,10 @@ export async function postAction(op, p, i, h, node = {}) {
     await link();
     const jk = k + "Job",
       isImage = k === "still";
-    if (!isImage && !a.still) throw Error(rid + " 缺少当前首帧。");
+    if (!isImage && !a.still) {
+      progress(rid + " · 先自动补齐首帧");
+      await build(rid, "still");
+    }
     if (!a[jk]) {
       const prefs = identity(p);
       let image;

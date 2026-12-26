@@ -83,7 +83,27 @@ def own(r: Request):
 
 
 @app.get("/pair")
-def pair():
+def pair(to: str = "", nonce: str = ""):
+    if to in allowed and re.fullmatch(r"[0-9a-f-]{36}", nonce):
+        key = secrets.token_urlsafe(16)
+        html = (
+            '<meta charset="utf-8"><title>连接 Framefield 制作机</title><main style="background:#101b20;color:#cddfe1;padding:32px;font:16px system-ui"><h2>允许这次改编使用本机模型？</h2><p>此操作将原片交给你这台电脑上的制作引擎。连接后自动继续生成，无需粘贴密钥。</p><button id="ok">允许连接并继续</button></main><script nonce="'
+            + key
+            + '">document.querySelector("#ok").onclick=()=>{if(opener){opener.postMessage('
+            + json.dumps({"type": "framefield-pair", "nonce": nonce, "code": TOKEN})
+            + ","
+            + json.dumps(to)
+            + ");window.close()}}</script>"
+        )
+        return HTMLResponse(
+            html,
+            headers={
+                "X-Frame-Options": "DENY",
+                "Content-Security-Policy": "default-src 'none'; script-src 'nonce-"
+                + key
+                + "'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+            },
+        )
     return HTMLResponse(
         '<meta charset=utf-8><meta name=viewport content="width=device-width"><title>Framefield 本机连接</title><main style="max-width:640px;margin:10vh auto;padding:24px;font:18px system-ui"><h1>本机制作引擎</h1><p>回到中台的「模型与运行」，粘贴本次连接码。仅授权这次会话访问本机生成与剪辑服务。</p><code style="overflow-wrap:anywhere">'
         + TOKEN
@@ -114,6 +134,15 @@ def health(r: Request):
         "scene": (ROOT / "weights/transnetv2.onnx").is_file(),
         "mcp": True,
         "localPlanner": local,
+        "remix": {
+            "available": all(
+                (ROOT / "weights" / x).is_file()
+                for x in ["instance-coco.pth", "u2netp.onnx"]
+            )
+            and shutil.which("say") is not None,
+            "segmenters": ["Mask R-CNN", "U²-NetP"],
+            "voice": "Tingting",
+        },
     }
 
 
@@ -185,7 +214,7 @@ async def small(r, limit=65536):
 @app.post("/engine/jobs/{kind}")
 async def submit(kind: str, r: Request):
     auth(r)
-    d = await small(r, 384 * 1024 if kind == "conform" else 65536)
+    d = await small(r, 1024 * 1024 if kind in ("conform", "remix") else 65536)
     if kind not in (
         "scene",
         "image",
@@ -194,13 +223,35 @@ async def submit(kind: str, r: Request):
         "direct",
         "shot-prompts",
         "conform",
+        "remix",
     ):
         raise HTTPException(404)
     if not isinstance(d, dict):
         raise HTTPException(400)
+    if kind == "remix":
+        import hashlib
+
+        request_signature = hashlib.sha256(
+            json.dumps(d, sort_keys=True, ensure_ascii=False).encode()
+        ).hexdigest()
+        request_id = str(d.get("requestId", ""))
+        project = str(d.get("project", ""))
+        if not re.fullmatch(r"[a-f0-9-]{36}", request_id) or not re.fullmatch(
+            r"[a-f0-9-]{36}", project
+        ):
+            raise HTTPException(400, "缺少有效的项目或任务编号")
+        if rec(request_id).exists():
+            prev = json.loads(rec(request_id).read_text())
+            if (
+                prev.get("kind") != "remix"
+                or prev.get("project") != project
+                or prev.get("requestSignature", request_signature) != request_signature
+            ):
+                raise HTTPException(409, "任务号冲突")
+            return {"id": request_id, "status": prev["status"]}
     if not gate.acquire(blocking=False):
         raise HTTPException(429, "本机队列已满，请稍后再试")
-    j = uid()
+    j = request_id if kind == "remix" else uid()
     state = {
         "id": j,
         "kind": kind,
@@ -208,6 +259,11 @@ async def submit(kind: str, r: Request):
         "percent": 0,
         "message": "等待本机执行",
         "events": [],
+        **(
+            {"project": project, "requestSignature": request_signature}
+            if kind == "remix"
+            else {}
+        ),
     }
     write(j, state)
 
@@ -230,6 +286,15 @@ async def submit(kind: str, r: Request):
                     update,
                     max(0.12, min(0.9, float(d.get("threshold", 0.5)))),
                 )
+            elif kind == "remix":
+                from remix import execute
+
+                def publish(board):
+                    state["snapshot"] = board
+                    write(j, state)
+
+                out = execute(d, update, publish)
+                state.pop("snapshot", None)
             elif kind == "shot-prompts":
                 out = post.compile_shot(d, update)
             elif kind == "conform":

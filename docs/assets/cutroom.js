@@ -1,0 +1,783 @@
+import {
+  engineLink,
+  connectedEngine,
+  request,
+  queue,
+  upload,
+  fileURL,
+} from "./engine-client.js?rev=cutroom5";
+import { sourceBlob } from "./reel-media.js?rev=cutroom5";
+import { stamp } from "./reel.js?rev=cutroom5";
+export const isRoom = (p) =>
+  (p.taskType || "remix") === "remix" &&
+  (p.mode === "demo" ||
+    !!p.reel ||
+    p.mediaType === "video" ||
+    (!p.reference && !p.primaryId));
+const defaults =
+  "保留原片节奏，把主体换成新造型，用全新中文台词讲一个不同的故事。";
+const A = (p) => (p.auto ??= {}),
+  u = (v) => (v ? fileURL(v) : ""),
+  sourceKey = (p) =>
+    p.mode === "demo" ? "builtin-zest" : p.reference || p.primaryId || "",
+  watches = new Map(),
+  submitting = new Set();
+const cn = {
+  person: "人物",
+  foreground: "前景主体",
+  bottle: "瓶装产品",
+  cup: "杯子",
+  chair: "椅子",
+  orange: "水果",
+  book: "书",
+  handbag: "手包",
+  laptop: "电脑",
+  bird: "鸟类候选",
+  cell_phone: "手机",
+};
+const name = (z) => cn[z.label] || z.label;
+const clock = (t) => stamp(Number(t) || 0);
+const changed = (p) => {
+  const a = A(p);
+  return a.lastSettings !== settingsKey(p);
+};
+export function settingsKey(p) {
+  const a = A(p);
+  return JSON.stringify([
+    sourceKey(p),
+    a.brief || defaults,
+    a.quality || "preview",
+    a.ratio || "source",
+    a.edits || { shots: {}, assets: {} },
+    p.look?.seed ?? 731,
+    shotInfo(p),
+  ]);
+}
+export function shotInfo(p) {
+  const rows = p.reel?.rows || [];
+  return rows.map((r) => ({
+    id: r.id,
+    start: r.start,
+    end: r.end,
+    original: r.voice || "",
+    transcribed:
+      !!p.reel.speech && !["pending", "仅画面"].includes(p.reel.speech),
+    context: [
+      p.shots?.find((s) => s.sourceId === r.id)?.script,
+      r.observation?.summary,
+      r.observation?.people,
+      r.observation?.assets,
+      r.observation?.scene,
+      r.observation?.camera,
+    ]
+      .filter(Boolean)
+      .join("；")
+      .slice(0, 800),
+  }));
+}
+function rowsOf(p) {
+  return A(p).board?.shots || p.reel?.rows || [];
+}
+export function cutroom(p, { esc }, selected) {
+  const a = A(p),
+    board = a.board,
+    rows = rowsOf(p),
+    idx = Math.max(0, Math.min(selected, rows.length - 1)),
+    s = rows[idx],
+    live = !!a.job,
+    finished = board?.out,
+    disconnected = live && (!connectedEngine() || !!a.error),
+    dirty = finished && changed(p),
+    has = !!sourceKey(p),
+    mode = a.preview || (finished ? "film" : "source");
+  const bt = (op, label, cl = "", attrs = "") =>
+    '<button type="button" class="cr-btn ' +
+    cl +
+    '" data-action="rx-' +
+    op +
+    '" ' +
+    attrs +
+    ">" +
+    label +
+    "</button>";
+  const pick = (v, label, enable = true) =>
+    bt(
+      "view",
+      label,
+      mode === v ? "checked" : "",
+      'data-view="' + v + '" ' + (!enable ? 'aria-disabled="true"' : ""),
+    );
+  const percent = Math.max(0, Math.min(100, a.percent || 0)),
+    old = s?.original ?? s?.voice ?? "",
+    line = s?.line || "",
+    str = s?.evidence?.layers || [],
+    slots = board?.slots || {};
+  const summary = a.error
+    ? "需要处理"
+    : live
+      ? a.message || "等待制作机"
+      : finished
+        ? dirty
+          ? "设置已改，可保留未变片段重新出片"
+          : "成片已就绪 · " + finished.seconds.toFixed(1) + " 秒"
+        : has
+          ? "参考片已就绪，点「一键改编成片」即可开始"
+          : "先选择参考视频";
+  const chosen =
+    mode === "film" && finished
+      ? u(finished.video)
+      : mode === "clip" && s?.video
+        ? u(s.video.asset)
+        : "";
+  const still =
+    mode === "first" && s?.first
+      ? u(s.first)
+      : mode === "rawFirst" && s?.evidence
+        ? u(s.evidence.first)
+        : "";
+  const peakTrack = rows.some((x) => x.voice?.peaks)
+    ? '<svg viewBox="0 0 600 20" preserveAspectRatio="none" aria-label="实测新旁白音量">' +
+      (() => {
+        const duration = rows.reduce((v, x) => v + (x.frames || 1), 0);
+        let pos = 0;
+        return rows
+          .map((x) => {
+            const start = pos;
+            pos += (600 * (x.frames || 1)) / duration;
+            const peaks = x.voice?.peaks || [];
+            return peaks
+              .map((h, i) => {
+                const xp = start + ((i + 0.5) * (pos - start)) / peaks.length,
+                  amp = Math.max(0.4, Math.min(1, h) * 9);
+                return (
+                  '<path d="M' +
+                  xp.toFixed(2) +
+                  " " +
+                  (10 - amp).toFixed(2) +
+                  "v" +
+                  (2 * amp).toFixed(2) +
+                  '"/>'
+                );
+              })
+              .join("");
+          })
+          .join("");
+      })() +
+      "</svg>"
+    : "";
+  const stats = board
+    ? Object.values(board.stats || {}).reduce((v, x) => v + (x.reuse || 0), 0)
+    : 0;
+  return (
+    '<div class="cutroom"><div class="cr-work"><section class="cr-monitor"><header><div><i class="signal"></i><b>画面监视器</b><small> / PROGRAM</small></div><span>' +
+    esc(
+      mode === "film"
+        ? "改编成片"
+        : mode === "clip"
+          ? "生成片段"
+          : mode === "first"
+            ? "新首帧"
+            : mode === "rawFirst"
+              ? "原首帧"
+              : "参考视频",
+    ) +
+    '</span></header><div class="cr-stage">' +
+    (still
+      ? '<img class="cr-picture" alt="当前首帧" src="' + esc(still) + '">'
+      : '<video id="crPlayer" class="cr-picture" controls playsinline preload="metadata" data-source="' +
+        (chosen ? "result" : "source") +
+        '" ' +
+        (chosen
+          ? 'src="' + esc(chosen) + '"'
+          : p.mode === "demo"
+            ? 'src="../assets/zest-reel.mp4" poster="../assets/shot-01.jpg"'
+            : "") +
+        "></video>") +
+    '<div class="cr-tc">' +
+    esc(s?.id || "MASTER") +
+    " <i>/</i> " +
+    clock(s?.start || 0) +
+    '</div></div><div class="cr-switch">' +
+    pick("source", "原片") +
+    pick("rawFirst", "原首帧", !!s?.evidence) +
+    pick("first", "新首帧", !!s?.first) +
+    pick("clip", "生成片段", !!s?.video) +
+    pick("film", "成片", !!finished) +
+    '</div></section><section class="cr-timeline"><header><b>镜头时间线</b><span>' +
+    rows.length +
+    ' CUTS　/　24 FPS</span></header><div class="cr-ruler"><i>00:00</i><i>素材轨 V1</i><i>' +
+    clock(rows.at(-1)?.end) +
+    '</i></div><div class="cr-track">' +
+    (rows.length
+      ? rows
+          .map(
+            (x, i) =>
+              '<button data-shot="' +
+              i +
+              '" class="cr-shot ' +
+              (i === idx ? "on" : "") +
+              '">' +
+              (x.evidence
+                ? '<img src="' +
+                  esc(u(x.first || x.evidence.reference)) +
+                  '" alt="">'
+                : '<span class="cr-shot-num">' +
+                  String(i + 1).padStart(2, "0") +
+                  "</span>") +
+              "<b>" +
+              esc(x.id) +
+              "</b><small>" +
+              clock(x.start) +
+              " · " +
+              (x.end - x.start).toFixed(1) +
+              "s</small></button>",
+          )
+          .join("")
+      : "<p>一键改编时自动切镜，已有项目会沿用已核对的时间线。</p>") +
+    '</div><div class="cr-audio"><b>A1</b><span>' +
+    (board?.out ? "新普通话旁白 · 已配音" : "新台词配音轨") +
+    "</span>" +
+    peakTrack +
+    "</div></section></div>" +
+    '<aside class="cr-inspect"><div class="cr-eyebrow">FRAMEFIELD　/　AUTO EDIT</div><h2>参考片改编</h2><p class="cr-lead">沿用镜头节奏，换掉主体、台词和声音。</p><label class="cr-source">01　参考视频 <input type="file" id="crUpload" aria-label="选择参考视频" accept="video/mp4,video/webm,video/quicktime,.mov" ' +
+    (live ? "disabled" : "") +
+    "><strong>" +
+    esc(
+      has
+        ? p.mode === "demo"
+          ? "ZEST · 内置参考片"
+          : p.name || "已载入参考片"
+        : "选择或拖入视频",
+    ) +
+    '</strong><small>点击更换　·　单文件 32 MB 以内</small></label><label class="cr-label">02　想改成什么？<textarea id="crBrief" rows="3" maxlength="1000" ' +
+    (live ? "disabled" : "") +
+    ' placeholder="例：把舞台段子改成咖啡师下班的故事，换成围裙造型，用轻松的中文独白。">' +
+    esc(a.brief || "") +
+    '</textarea></label><div class="cr-quality"><label>制作档位<select id="crQuality" ' +
+    (live ? "disabled" : "") +
+    '><option value="preview" ' +
+    (a.quality !== "standard" ? "selected" : "") +
+    '>快速样片</option><option value="standard" ' +
+    (a.quality === "standard" ? "selected" : "") +
+    '>精细生成</option></select></label><label>画幅<select id="crRatio" ' +
+    (live ? "disabled" : "") +
+    ">" +
+    [
+      ["source", "跟随原片"],
+      ["9:16", "竖屏"],
+      ["16:9", "横屏"],
+      ["1:1", "方形"],
+    ]
+      .map(
+        ([v, n]) =>
+          '<option value="' +
+          v +
+          '" ' +
+          ((a.ratio || "source") === v ? "selected" : "") +
+          ">" +
+          n +
+          "</option>",
+      )
+      .join("") +
+    "</select></label></div>" +
+    bt(
+      "start",
+      live
+        ? disconnected
+          ? "连接并查看进度"
+          : "正在改编…"
+        : finished
+          ? dirty
+            ? "应用修改并重新出片"
+            : "播放已完成的成片"
+          : a.error
+            ? "继续一键改编"
+            : "一键改编成片",
+      "cr-primary",
+      live && !disconnected ? 'disabled aria-disabled="true"' : "",
+    ) +
+    '<div class="cr-progress" role="status"><b>' +
+    esc(summary) +
+    '</b><progress max="100" value="' +
+    percent +
+    '"></progress><small>' +
+    percent +
+    "%" +
+    (stats
+      ? "　·　已复用 " + stats + " 项产物"
+      : "　·　自动完成，无需逐镜点击") +
+    "</small></div>" +
+    (a.error
+      ? '<div class="cr-problem">' +
+        esc(a.error) +
+        ' <a href="http://127.0.0.1:4188/studio/?mode=remix" target="_blank" rel="noreferrer">打开本机剪辑室 ↗</a></div>'
+      : "") +
+    '<div class="cr-path"><span>取首帧 / 抠素材</span><span>改台词 / 配音</span><span>生成 / 剪成片</span></div>' +
+    (finished
+      ? '<div class="cr-delivery"><a href="' +
+        esc(u(finished.video)) +
+        '" target="_blank" rel="noreferrer">打开成片 MP4 ↗</a><a href="' +
+        esc(u(finished.draft)) +
+        '">下载剪映草稿 ↓</a>' +
+        (board.bundle
+          ? '<a href="' + esc(u(board.bundle)) + '">下载替换素材包 ↓</a>'
+          : "") +
+        "</div>"
+      : "") +
+    bt("example", "查看真实改编示例", "cr-example") +
+    "</aside></div>" +
+    '<section class="cr-trays"><div class="cr-layerbin"><header><b>可替换素材</b><span>ASSET BIN　/　' +
+    Object.keys(slots).length +
+    "</span></header>" +
+    (Object.keys(slots).length
+      ? '<div class="cr-assets">' +
+        Object.values(slots)
+          .map(
+            (z) =>
+              '<article><div class="cr-pair"><img src="' +
+              esc(u(z.original)) +
+              '" alt="原片抠像">' +
+              (z.cutout
+                ? '<img src="' + esc(u(z.cutout)) + '" alt="新主体">'
+                : "<small>候选</small>") +
+              "</div><strong>" +
+              esc(z.name || name(z)) +
+              "</strong><small>" +
+              esc(z.id) +
+              " · " +
+              esc(z.seen.join(" / ")) +
+              "</small>" +
+              bt(
+                "asset",
+                "更换此素材",
+                "",
+                'data-slot="' + esc(z.id) + '" ' + (live ? "disabled" : ""),
+              ) +
+              "</article>",
+          )
+          .join("") +
+        "</div>"
+      : "<p>运行后，这里会出现开源模型实际抠出的透明素材，以及生成的替换版本。</p>") +
+    '</div><div class="cr-lines"><header><b>本镜台词</b><span>' +
+    esc(s?.id || "—") +
+    "</span></header><label>原片</label><p>" +
+    esc(old || "尚无可核对的原台词") +
+    "</p><label>改编</label><p>" +
+    esc(
+      a.edits?.shots?.[s?.id]?.line ??
+        (line || "系统将按改编方向重写并重新配音。"),
+    ) +
+    "</p>" +
+    (s?.voice
+      ? '<audio controls preload="none" src="' +
+        esc(u(s.voice.asset)) +
+        '"></audio>'
+      : "") +
+    (s
+      ? bt("shot", "微调本镜台词、首帧和运镜", "", live ? "disabled" : "")
+      : "") +
+    "</div></section>"
+  );
+}
+let inputCache;
+export function mountRoom(p, selected) {
+  const v = document.querySelector("#crPlayer");
+  if (!v) return;
+  const shot = rowsOf(p)[selected],
+    isSrc = v.dataset.source === "source",
+    mode = A(p).preview || (A(p).board?.out ? "film" : "source");
+  const bump = () => {
+    const tc = document.querySelector(".cr-tc");
+    if (tc)
+      tc.textContent =
+        (mode === "film" ? "MASTER" : shot?.id || "SRC") +
+        " / " +
+        clock(v.currentTime || 0);
+  };
+  v.ontimeupdate = () => {
+    if (isSrc && shot && !v.paused && v.currentTime >= shot.end) {
+      v.pause();
+      v.currentTime = Math.max(shot.start, shot.end - 0.018);
+    }
+    bump();
+  };
+  v.onplay = () => {
+    if (
+      isSrc &&
+      shot &&
+      (v.currentTime < shot.start || v.currentTime >= shot.end - 0.035)
+    )
+      v.currentTime = shot.start;
+  };
+  if (!isSrc) return;
+  const key = p.id + "|" + sourceKey(p);
+  if (inputCache?.key !== key) {
+    if (inputCache?.url) URL.revokeObjectURL(inputCache.url);
+    let c = (inputCache = { key });
+    if (p.mode !== "demo" && sourceKey(p))
+      c.promise = sourceBlob(p).then((b) => {
+        if (c === inputCache) c.url = URL.createObjectURL(b);
+        return c.url;
+      });
+  }
+  v.addEventListener(
+    "loadedmetadata",
+    () => {
+      if (shot && v.isConnected)
+        v.currentTime = Math.min(
+          v.duration - 0.001,
+          Math.max(0, shot.start + 0.01),
+        );
+    },
+    { once: true },
+  );
+  if (inputCache?.promise)
+    inputCache.promise
+      .then((url) => {
+        if (url && v.isConnected) v.src = url;
+      })
+      .catch(() => {
+        if (v.isConnected) v.title = "本机找不到原片，请重新选择视频";
+      });
+}
+export function roomLibrary(p, esc) {
+  const b = p.auto?.board;
+  if (!b?.out) return "";
+  return (
+    '<section class="panel inspector"><h2>一键改编交付</h2><video controls playsinline style="max-width:100%;max-height:340px" src="' +
+    esc(u(b.out.video)) +
+    '"></video><div class="cr-delivery"><a href="' +
+    esc(u(b.out.video)) +
+    '" target="_blank" rel="noreferrer">打开成片</a><a href="' +
+    esc(u(b.out.draft)) +
+    '">下载剪映草稿</a>' +
+    (b.bundle
+      ? '<a href="' + esc(u(b.bundle)) + '">下载替换素材和配音</a>'
+      : "") +
+    "</div></section>"
+  );
+}
+
+function cleanedEdit(a) {
+  return (a.edits ??= { shots: {}, assets: {} });
+}
+function fileExt(f) {
+  return (
+    f.name?.split(".").at(-1).toLowerCase() ||
+    (f.type.includes("png") ? "png" : "jpg")
+  );
+}
+async function localReady() {
+  const caps = await engineLink();
+  if (!caps.remix?.available)
+    throw Error("本机制作机尚未安装资产提取模型，请更新并启动引擎。");
+  return caps;
+}
+async function connectForRun() {
+  if (
+    connectedEngine() ||
+    ["http://127.0.0.1:4188", "http://localhost:4188"].includes(location.origin)
+  )
+    return localReady();
+  const nonce = crypto.randomUUID(),
+    origin = "http://127.0.0.1:4188",
+    tab = window.open(
+      origin +
+        "/pair?to=" +
+        encodeURIComponent(location.origin) +
+        "&nonce=" +
+        nonce,
+      "framefield-pair",
+      "popup,width=520,height=340",
+    );
+  if (!tab)
+    throw Error(
+      "浏览器拦截了本机连接窗口。请允许弹窗，或点击「制作机连接」打开本机编辑器。",
+    );
+  await new Promise((ok, no) => {
+    const clean = () => {
+        clearTimeout(timer);
+        window.removeEventListener("message", message);
+      },
+      timer = setTimeout(() => {
+        clean();
+        no(Error("未连接本机。请打开本机编辑器，或从制作机连接面板配对。"));
+      }, 75000);
+    async function message(e) {
+      if (
+        e.origin !== origin ||
+        e.source !== tab ||
+        e.data?.type !== "framefield-pair" ||
+        e.data.nonce !== nonce
+      )
+        return;
+      clean();
+      try {
+        await engineLink(e.data.code);
+        ok();
+      } catch (err) {
+        no(err);
+      }
+    }
+    window.addEventListener("message", message);
+  });
+  return localReady();
+}
+export function resumeRoom(p, h) {
+  const a = A(p);
+  if (!a.job || watches.has(p.id) || a.error || !connectedEngine()) return;
+  void follow(p, h);
+}
+export async function follow(p, h) {
+  const a = A(p),
+    id = a.job;
+  if (!id || watches.get(p.id) === id) return;
+  watches.set(p.id, id);
+  let previous = "";
+  try {
+    while (a.job === id) {
+      let j;
+      try {
+        j = await request("/jobs/" + id);
+      } catch (e) {
+        a.error = "暂时无法读取进度。任务号已保存，连接制作机后可继续查看。";
+        h.save();
+        h.draw();
+        return;
+      }
+      a.error = "";
+      const board = j.result || j.snapshot,
+        structure = board
+          ? JSON.stringify([
+              board.shots?.map((s) => [
+                s.stage,
+                s.first,
+                s.video?.asset,
+                s.line,
+              ]),
+              Object.keys(board.slots || {}),
+              Object.values(board.slots || {}).map((z) => z.cutout),
+            ])
+          : "";
+      a.percent = j.percent;
+      a.message = j.message;
+      if (board) a.board = board;
+      if (j.status === "succeeded" || j.status === "failed") {
+        delete a.job;
+        if (j.status === "succeeded") {
+          const unchanged = a.submitted === settingsKey(p);
+          if (!p.reel && p.mode !== "demo") {
+            p.reel = {
+              version: 1,
+              duration: board.shots.at(-1).end,
+              rows: board.shots.map((s) => ({
+                id: s.id,
+                start: s.start,
+                end: s.end,
+                voice: s.original,
+              })),
+              speech: "自动改编源台词",
+              detector: "TransNet V2",
+              cues: [],
+              audio: board.shots.some((s) => !!s.original),
+            };
+          }
+          a.lastSettings = unchanged ? settingsKey(p) : a.submitted;
+          a.preview = "film";
+          a.error = "";
+        } else a.error = j.message;
+        h.save();
+        h.draw();
+        return;
+      }
+      if (previous !== structure) {
+        previous = structure;
+        h.save();
+        h.draw();
+      } else if (h.isCurrent()) {
+        const root = document.querySelector(".cr-progress");
+        if (root) {
+          root.querySelector("b").textContent = j.message;
+          root.querySelector("progress").value = j.percent;
+          root.querySelector("small").textContent =
+            j.percent + "% · 制作机在后台运行";
+        }
+      }
+      await new Promise((ok) => setTimeout(ok, 1300));
+    }
+  } finally {
+    watches.delete(p.id);
+  }
+}
+export async function roomAction(op, p, sel, h, b) {
+  const a = A(p),
+    rows = rowsOf(p),
+    s = rows[sel];
+  if (op === "example") {
+    h.dialog(
+      "实跑对照 · 两镜改编",
+      '<div class="cr-example-pair"><figure><video controls playsinline preload="metadata" src="../examples/remake-reference.mp4"></video><figcaption>参考片 · 原台词</figcaption></figure><figure><video controls playsinline preload="metadata" src="../examples/remake-final.mp4"></video><figcaption>一键改编 · 新主体、新首帧和新配音</figcaption></figure></div><details class="cr-example-evidence"><summary>查看原帧、抠像和新首帧</summary><img src="../examples/remake-layers.jpg" loading="lazy" alt="两镜的原帧、主体素材及替换后的首帧对照"></details><p>这两镜共提取 7 个候选素材，5 处复用了同一个橙色罐体。可播放两段视频对照台词和声音。</p>',
+    );
+    return;
+  }
+  if (op === "view") {
+    if (b.getAttribute("aria-disabled") === "true") {
+      h.tell("一键改编后，这个画面会在这里就绪");
+      return;
+    }
+    a.preview = b.dataset.view;
+    h.save();
+    h.draw();
+    return;
+  }
+  if (op === "advanced") {
+    a.advanced = !a.advanced;
+    h.save();
+    h.draw();
+    return;
+  }
+  if (op === "asset" || op === "shot") {
+    if (a.job) return;
+    const isAsset = op === "asset",
+      id = isAsset ? b.dataset.slot : s?.id;
+    if (!id) return;
+    const edit = cleanedEdit(a),
+      e = (isAsset ? edit.assets : edit.shots)[id] || {};
+    h.dialog(
+      isAsset ? "更换素材 · " + id : "微调镜头 · " + id,
+      '<form class="fields" id="rxEdit">' +
+        (isAsset
+          ? h.field("description", "要换成什么主体？", e.description || "", {
+              area: true,
+            }) +
+            '<label>或指定一张替换素材（推荐透明 PNG）<input type="file" name="image" accept="image/png,image/jpeg,image/webp"></label>'
+          : h.field(
+              "line",
+              "新台词（留空让编剧重写）",
+              e.line ?? s.line ?? "",
+              { area: true },
+            ) +
+            h.field(
+              "motion",
+              "运镜（留空沿用自动设计）",
+              e.motion ?? s.motion ?? "",
+              { area: true },
+            ) +
+            '<label>或指定整镜的新首帧<input type="file" name="first" accept="image/png,image/jpeg,image/webp"></label>') +
+        '<small>保存后点「应用修改并重新出片」，只重算受影响的环节。</small><div class="formerror"></div><button class="btn purple sm">保存调整</button></form>',
+    );
+    const f = document.querySelector("#rxEdit");
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      try {
+        const data = Object.fromEntries(new FormData(f)),
+          next = { ...e };
+        if (isAsset) {
+          next.description = String(data.description || "").trim();
+        } else {
+          const line = String(data.line || "").trim(),
+            motion = String(data.motion || "").trim();
+          if (line && line !== s.line) next.line = line;
+          else if (!line) delete next.line;
+          if (motion && motion !== s.motion) next.motion = motion;
+          else if (!motion) delete next.motion;
+        }
+        const k = isAsset ? "image" : "first",
+          file = data[k];
+        if (file?.size) {
+          await localReady();
+          next[k] = (
+            await upload(file, fileExt(file).replace("jpeg", "jpg"))
+          ).asset;
+        }
+        (isAsset ? edit.assets : edit.shots)[id] = next;
+        a.error = "";
+        h.close();
+        h.save();
+        h.draw();
+        h.tell("已保存调整");
+      } catch (e) {
+        f.querySelector(".formerror").textContent = e.message;
+      }
+    };
+    return;
+  }
+  if (op !== "start") return;
+  if (a.job) {
+    await connectForRun();
+    a.error = "";
+    void follow(p, h);
+    return;
+  }
+  if (a.board?.out && !changed(p)) {
+    a.preview = "film";
+    h.draw();
+    document
+      .querySelector("#crPlayer")
+      ?.play()
+      .catch(() => {});
+    return;
+  }
+  if (!sourceKey(p)) {
+    document.querySelector("#crUpload")?.click();
+    return;
+  }
+  if (submitting.has(p.id)) return;
+  submitting.add(p.id);
+  try {
+    await connectForRun();
+    const key = sourceKey(p);
+    if (a.source?.key !== key) {
+      a.message = "读取参考视频…";
+      h.draw();
+      let blob =
+        p.mode === "demo"
+          ? await (await fetch("../assets/zest-reel.mp4")).blob()
+          : await sourceBlob(p);
+      const up = await upload(
+        blob,
+        blob.type.includes("webm")
+          ? "webm"
+          : blob.type.includes("quicktime")
+            ? "mov"
+            : "mp4",
+      );
+      a.source = { key, asset: up.asset };
+    }
+    a.project ??= crypto.randomUUID();
+    const sig = settingsKey(p);
+    if (!a.pending || a.pending.sig !== sig)
+      a.pending = { id: crypto.randomUUID(), sig };
+    h.save();
+    const job = await queue("remix", {
+      project: a.project,
+      requestId: a.pending.id,
+      source: a.source.asset,
+      brief: a.brief || defaults,
+      ratio: a.ratio || "source",
+      quality: a.quality || "preview",
+      shots: shotInfo(p),
+      edits: a.edits || {},
+      seed: p.look?.seed ?? 731,
+    });
+    a.job = job.id;
+    a.submitted = sig;
+    delete a.pending;
+    a.error = "";
+    a.percent = 0;
+    a.message = "已提交，准备取首帧";
+    delete a.starting;
+    h.save();
+    h.draw();
+    void follow(p, h);
+  } catch (e) {
+    a.error = e.message;
+    h.save();
+    h.draw();
+    throw e;
+  } finally {
+    submitting.delete(p.id);
+    h.draw();
+  }
+}

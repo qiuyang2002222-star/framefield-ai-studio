@@ -1,5 +1,11 @@
 # Framefield 本机制作引擎
 
+**一键参考片改编**：打开剪辑室，选择参考视频、填写可选方向、点击「一键改编成片」。本机 `remix` 作业依次读取完整切点、取得源首帧、在每镜三处抽样运行实例分割与前景抠图、生成替换主体、合成新首帧，以新首帧生成运动片，同时改写台词、用系统普通话语音重新配音，最后导出 MP4 / 三轨剪映草稿 / 素材包。源音频不混入改编成片。独立素材包括源图、蒙版、透明 PNG、替身和每镜新首帧。后段才出现的主体标成可选素材，只有明确指定才加入首帧；自动同类关联依据检测类别和外观，不能保证身份一致。无独立前景时明确使用场景重绘。
+
+复用已有项目的源镜号和原台词，新项目本机调用 TransNet V2 与 Whisper Tiny。语言规划使用本地 Qwen；台词过近或不适合短镜时，会筛选完整短句，必要时标记「本地短句备选」。配音使用 macOS Tingting，不克隆原说话人，也不做口型同步。任务按项目保存每个已完成环节，改台词只需更新对应配音和最终合成。快速档为低分辨率运动预演，精细档使用较多扩散步数和运动帧。
+
+新增模型来源：[torchvision Mask R-CNN ResNet50 FPN V2](https://pytorch.org/vision/stable/models/generated/torchvision.models.detection.maskrcnn_resnet50_fpn_v2.html)（torchvision 代码 BSD-3-Clause，COCO 类别权重）；[U²-Net](https://github.com/xuebinqin/U-2-Net) 与 [rembg 发布的 U²-NetP ONNX](https://github.com/danielgatis/rembg/releases/tag/v0.0.0)。权重仅安装在制作机，源码包含下载地址和 SHA-256。静态站点不托管模型推理。
+
 脚本后期接口：`python3 engine/cli.py shot-prompts shot.json --wait` 接收 `{"shot":{"id":"R001","script":"已确认的逐镜动作","duration":3,"subject":"…","style":"…"}}`，返回独立的 image / imageNegative / video / videoNegative / cutNote。`conform` 输入 `{"ratio":"16:9","rows":[{"sourceId":"R001","asset":"已上传视频 ID","start":0.25,"frames":48,"caption":"字幕","mute":false,"join":"fade"}]}`，通过剪映 MCP 的 `conform_reel` 同时输出 H.264 MP4 和新草稿 ZIP。start 对应素材文件绝对秒数，frames 是目标 24fps 帧数；允许 1–180 段、总计 15 分钟内，不在任务或交接包保存 Key。
 
 同一套队列驱动网页和 CLI。浏览器负责原片监看、字幕校对和任务状态；制作机负责生成、语言规划、剪映草稿与 MP4。方舟适配器仅能访问聊天接口，生成失败不会回退到方舟图片或视频服务。

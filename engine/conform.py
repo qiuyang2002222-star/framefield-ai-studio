@@ -47,6 +47,9 @@ def normalized(rows):
                 "frames": frames,
                 "at": t,
                 "audio": info[p]["audio"] and not row.get("mute", False),
+                "voicePath": asset(row["voiceAsset"])
+                if row.get("voiceAsset")
+                else None,
                 "caption": str(row.get("caption", ""))[:300],
                 "fade": min(6, (frames - 1) // 2) if row.get("join") == "fade" else 0,
             }
@@ -70,6 +73,8 @@ def finish(rows, ratio):
         ]
     )
     folder = DRAFTS / name
+    if any(c["voicePath"] for c in clips):
+        script.append_tracks([jy.TrackSpec(jy.TrackType.audio, "New Dialogue")])
     materials = folder / "materials"
     materials.mkdir(exist_ok=True)
     video = newfile("mp4")
@@ -94,7 +99,7 @@ def finish(rows, ratio):
                     str(target),
                     tr,
                     source_timerange=jy.Timerange(round(start * 1e6), tr.duration),
-                    volume=1.0 if c["audio"] else 0.0,
+                    volume=1.0 if c["audio"] and not c["voicePath"] else 0.0,
                 )
                 if fade:
                     for frame, alpha in dict(
@@ -107,6 +112,19 @@ def finish(rows, ratio):
                     ).items():
                         v.add_keyframe(jy.KeyframeProperty.alpha, us(frame), alpha)
                 script.add_segment(v, "Picture")
+                if c["voicePath"]:
+                    vp = c["voicePath"]
+                    if vp.suffix != ".wav":
+                        raise ValueError("新配音素材必须为 WAV")
+                    au = materials / vp.name
+                    if not au.exists():
+                        shutil.copyfile(vp, au)
+                    script.add_segment(
+                        jy.AudioSegment(
+                            str(au), tr, source_timerange=jy.Timerange(0, tr.duration)
+                        ),
+                        "New Dialogue",
+                    )
                 if c["caption"]:
                     script.add_segment(
                         jy.TextSegment(
@@ -164,9 +182,9 @@ def finish(rows, ratio):
                             "-v",
                             "error",
                             "-ss",
-                            str(start),
+                            str(0 if c["voicePath"] else start),
                             "-i",
-                            str(p),
+                            str(c["voicePath"] or p),
                             "-t",
                             str(d),
                             "-map",
@@ -180,7 +198,7 @@ def finish(rows, ratio):
                             "-",
                         ]
                     )
-                    if c["audio"]
+                    if c["audio"] or c["voicePath"]
                     else b""
                 )
                 soundtrack.writeframesraw(pcm[:bytecount].ljust(bytecount, b"\0"))

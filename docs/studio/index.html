@@ -3,19 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#272923" />
+    <meta name="theme-color" content="#0a1519" />
     <meta name="referrer" content="no-referrer" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https: http://127.0.0.1:4188 blob: data:; media-src 'self' https: http://127.0.0.1:4188 blob:; img-src 'self' https: http://127.0.0.1:4188 data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
-    <title>Framefield · 广告复刻与投放中台</title>
+    <title>Framefield / CUT ROOM · 视频改编剪辑室</title>
     <link rel="stylesheet" href="../assets/base.css" />
     <link rel="stylesheet" href="../assets/studio.css" />
     <link rel="stylesheet" href="../assets/workspace.css" />
     <link rel="stylesheet" href="../assets/reel.css" />
     <link rel="stylesheet" href="../assets/v3.css" />
     <link rel="stylesheet" href="../assets/post.css" />
+    <link rel="stylesheet" href="../assets/cutroom.css" />
   </head>
   <body>
     <div class="shell">
@@ -26,12 +27,12 @@
         <div class="railsub">CREATIVE OPERATIONS</div>
         <div class="raillabel">WORKSPACE</div>
         <nav id="nav">
-          <button data-tab="desk"><i>▦</i> 创作工作台</button
-          ><button data-tab="library"><i>▧</i> 素材库</button
-          ><button data-tab="delivery"><i>↗</i> 投放与复盘</button>
+          <button data-tab="desk"><i>▦</i> 剪辑室</button
+          ><button data-tab="library"><i>▧</i> 素材</button
+          ><button data-tab="delivery"><i>↗</i> 交付</button>
         </nav>
         <div class="railbottom">
-          <button data-action="connect">⚙ &nbsp; 模型与运行</button
+          <button data-action="connect">⚙ 制作机连接</button
           ><a href="../">↖ &nbsp; 返回作品集</a>
           <div class="railowner">
             <i>QY</i><span>邱阳<small>PRODUCT DESIGNER</small></span>
@@ -41,8 +42,8 @@
       <main class="stage">
         <header class="topbar">
           <span
-            ><b class="mobilebrand">Framefield / </b>创作空间 <i>/</i>
-            <em id="crumb">工作台</em></span
+            ><b class="mobilebrand">Framefield / </b>CUT ROOM <i>/</i>
+            <em id="crumb">剪辑室</em></span
           ><button id="modechip" data-action="connect"></button>
         </header>
         <div class="workbody">
@@ -67,7 +68,7 @@
               <label class="sr" for="projects">切换项目</label
               ><select id="projects"></select
               ><button class="btn black sm" data-action="new">
-                ＋ 新建任务
+                ＋ 新建项目
               </button>
             </div>
           </div>
@@ -75,7 +76,7 @@
         </div>
         <footer class="studiofoot">
           <span>FF / CREATIVE OPERATIONS</span
-          ><span>本浏览器自动保存 · V4.0</span>
+          ><span>CUT ROOM / 05　·　项目自动保存</span>
         </footer>
       </main>
     </div>
@@ -87,6 +88,6 @@
       </div>
       <div id="modalBody"></div>
     </dialog>
-    <script type="module" src="../assets/studio.js?rev=post1"></script>
+    <script type="module" src="../assets/studio.js?rev=cutroom5"></script>
   </body>
 </html>

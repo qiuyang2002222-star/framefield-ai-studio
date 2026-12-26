@@ -1,4 +1,4 @@
-import { assetKind } from "./projects.js?rev=post1";
+import { assetKind } from "./projects.js?rev=cutroom5";
 export const accept = ".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm,.txt,.md,.pdf";
 const MB = 1048576;
 let pending;

@@ -18,6 +18,7 @@ parser.add_argument(
         "status",
         "shot-prompts",
         "conform",
+        "remix",
     ],
 )
 parser.add_argument("input", nargs="?")

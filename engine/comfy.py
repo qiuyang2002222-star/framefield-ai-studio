@@ -175,7 +175,17 @@ def encode_frames(td, frames, seconds, result):
 
 
 def generate(
-    kind, prompt, ratio, seconds, seed, image, progress, quick=False, negative=""
+    kind,
+    prompt,
+    ratio,
+    seconds,
+    seed,
+    image,
+    progress,
+    quick=False,
+    negative="",
+    strength=None,
+    lock_first=False,
 ):
     caps = capabilities()
     if not caps[kind]:
@@ -223,7 +233,9 @@ def generate(
             frames,
             filename,
             steps,
-            denoise=0.48 if kind == "video" else 0.70,
+            denoise=max(0.05, min(1.0, float(strength)))
+            if strength is not None
+            else (0.48 if kind == "video" else 0.70),
             negative=negative,
         )
         client_id = "framefield-" + secrets.token_hex(8)
@@ -268,6 +280,15 @@ def generate(
             with tempfile.TemporaryDirectory() as td:
                 for i, v in enumerate(imgs):
                     Path(td, f"{i:04}.png").write_bytes(fetch(v))
+                if lock_first and image:
+                    from PIL import Image, ImageOps
+
+                    first = ImageOps.fit(
+                        Image.open(image).convert("RGB"),
+                        (w, h),
+                        method=Image.Resampling.LANCZOS,
+                    )
+                    first.save(Path(td, "0000.png"))
                 encode_frames(td, frames, seconds, result)
         return {
             "asset": result.name,

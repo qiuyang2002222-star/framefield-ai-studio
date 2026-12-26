@@ -6,15 +6,15 @@ import {
   fx,
   textNotes,
   qcChecks,
-} from "./projects.js?rev=post1";
+} from "./projects.js?rev=cutroom5";
 import {
   getBlob,
   putBlob,
   dropBlob,
   inspectVideo,
   jpeg,
-} from "./files.js?rev=post1";
-import { clipBlob, timeline, renderCut } from "./cut.js?rev=post1";
+} from "./files.js?rev=cutroom5";
+import { clipBlob, timeline, renderCut } from "./cut.js?rev=cutroom5";
 export function extras(p, { esc, act }) {
   const attach = (p.attachments || [])
     .map(

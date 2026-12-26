@@ -5,9 +5,9 @@ import {
   minimum,
   assetKind,
   title,
-} from "./projects.js?rev=post1";
-import { accept, allowed, ingest, dropBlob } from "./files.js?rev=post1";
-import { brief, media } from "./ark.js?rev=post1";
+} from "./projects.js?rev=cutroom5";
+import { accept, allowed, ingest, dropBlob } from "./files.js?rev=cutroom5";
+import { brief, media } from "./ark.js?rev=cutroom5";
 export function openProjectEditor({
   p,
   fresh,

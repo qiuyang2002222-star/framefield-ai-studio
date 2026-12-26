@@ -1,4 +1,4 @@
-import { resolveShot, stamp } from "./reel.js?rev=post1";
+import { resolveShot, stamp } from "./reel.js?rev=cutroom5";
 export const FPS = 24,
   fields = ["image", "imageNegative", "video", "videoNegative", "cutNote"];
 const safe = (v, n = 1800) =>

@@ -1,6 +1,6 @@
-import { kind } from "./projects.js?rev=post1";
-import { isReel } from "./reel.js?rev=post1";
-import { fresh, scripted, cutSignature } from "./post-model.js?rev=post1";
+import { kind } from "./projects.js?rev=cutroom5";
+import { isReel } from "./reel.js?rev=cutroom5";
+import { fresh, scripted, cutSignature } from "./post-model.js?rev=cutroom5";
 export function stages(p, esc, busy) {
   let vals;
   const shots = p.shots || [],

@@ -3,7 +3,7 @@ let token = "",
   caps = null;
 export const trustedMedia = (u) =>
   typeof u === "string" &&
-  /^http:\/\/127\.0\.0\.1:4188\/engine\/files\/[0-9a-f-]{36}\.(?:png|jpg|webp|mp4|webm|mov|zip)$/.test(
+  /^http:\/\/127\.0\.0\.1:4188\/engine\/files\/[0-9a-f-]{36}\.(?:png|jpg|webp|mp4|webm|mov|zip|wav)$/.test(
     u,
   );
 export const fileURL = (n) => {
@@ -162,7 +162,7 @@ export async function mediaRun(
       (a) => a.id === prefs.anchorId && a.kind === "image",
     )
   ) {
-    const { getBlob, jpeg } = await import("./files.js?rev=post1");
+    const { getBlob, jpeg } = await import("./files.js?rev=cutroom5");
     image = await material(await jpeg(await getBlob(prefs.anchorId)));
   } else if (anchor) image = await material(anchor);
   let jobId = kind === "image" && saved?.imageJob;

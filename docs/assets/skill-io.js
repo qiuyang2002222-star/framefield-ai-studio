@@ -1,4 +1,4 @@
-import { sourceShot, state, setScript, fresh } from "./post-model.js?rev=post1";
+import { sourceShot, state, setScript, fresh } from "./post-model.js?rev=cutroom5";
 const text = (x) => (typeof x === "string" ? x.trim() : "");
 export function decodeScripts(p, doc) {
   const capsule = Array.isArray(doc.storyboard),

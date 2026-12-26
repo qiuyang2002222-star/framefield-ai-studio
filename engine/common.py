@@ -26,7 +26,9 @@ def binary(name):
 
 
 def asset(name):
-    if not re.fullmatch(r"[0-9a-f-]{36}\.(mp4|mov|webm|png|jpg|webp|zip)", str(name)):
+    if not re.fullmatch(
+        r"[0-9a-f-]{36}\.(mp4|mov|webm|png|jpg|webp|zip|wav)", str(name)
+    ):
         raise ValueError("无效的素材标识")
     p = ASSETS / name
     if not p.is_file():

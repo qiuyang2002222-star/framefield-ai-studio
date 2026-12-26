@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  cutroom,
+  isRoom,
+  shotInfo,
+  settingsKey,
+} from "../docs/assets/cutroom.js";
+const fixture = () => ({
+  id: "old-eight",
+  taskType: "remix",
+  mode: "live",
+  name: "旧视频",
+  brief: { ratio: "9:16" },
+  mediaType: "video",
+  primaryId: "original",
+  reel: {
+    speech: "Whisper 自动转写",
+    rows: Array.from({ length: 8 }, (_, i) => ({
+      id: "R" + String(i + 1).padStart(3, "0"),
+      start: i * 6,
+      end: (i + 1) * 6,
+      voice: "原话" + i,
+      observation: { summary: "台上发言", people: "一位人物" },
+    })),
+  },
+  shots: [],
+  post: { cards: { R001: { still: "existing-first" } } },
+});
+test("the 8-shot partial project enters one-click editing with original dialogue and no prerequisite generated first frames", () => {
+  const p = fixture();
+  assert.ok(isRoom(p));
+  const shots = shotInfo(p);
+  assert.equal(shots.length, 8);
+  assert.equal(shots[1].original, "原话1");
+  assert.equal(shots[1].transcribed, true);
+  assert.equal(shots[7].start, 42);
+  const html = cutroom(p, { esc: String }, 1);
+  assert.match(html, /一键改编成片/);
+  assert.doesNotMatch(html, /打开脚本剪辑台|缺少当前首帧|data-step=/);
+  assert.match(html, /R002/);
+});
+test("an unchanged completed project plays the film; a single dialogue edit changes the revision and offers rerender", () => {
+  const p = fixture();
+  p.auto = {
+    board: {
+      out: {
+        video: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.mp4",
+        draft: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.zip",
+        seconds: 48,
+      },
+      shots: p.reel.rows,
+      slots: {},
+      stats: {},
+    },
+    edits: { shots: {}, assets: {} },
+  };
+  p.auto.lastSettings = settingsKey(p);
+  assert.match(cutroom(p, { esc: String }, 1), /播放已完成的成片/);
+  p.auto.edits.shots.R002 = { line: "明天一起出发！" };
+  assert.notEqual(p.auto.lastSettings, settingsKey(p));
+  assert.match(cutroom(p, { esc: String }, 1), /应用修改并重新出片/);
+});
+test("four modes remain independent; source reference still works when only a URL was provided", () => {
+  const p = fixture();
+  p.primaryId = "";
+  p.reference = "https://example.com/clip.mp4";
+  assert.ok(isRoom(p));
+  for (const taskType of ["idea", "manual", "director"])
+    assert.equal(isRoom({ ...p, taskType }), false);
+});
+test("editing the reviewed script changes the next render without changing the original shot windows", () => {
+  const p = fixture();
+  const before = settingsKey(p);
+  p.shots.push({ sourceId: "R002", script: "镜头推近，咖啡师打开一罐橙汁。" });
+  assert.notEqual(settingsKey(p), before);
+  const row = shotInfo(p)[1];
+  assert.match(row.context, /咖啡师打开一罐橙汁/);
+  assert.deepEqual([row.start, row.end], [6, 12]);
+});

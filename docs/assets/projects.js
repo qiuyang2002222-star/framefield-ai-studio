@@ -1,21 +1,21 @@
 export const types = {
   director: {
-    name: "C 端导演智能体",
+    name: "导演助手",
     code: "DIRECTOR",
     desc: "给出目标，自主规划镜头、剪辑样片并生成剪映草稿。",
   },
   remix: {
-    name: "爆款素材复刻",
+    name: "参考片改编",
     code: "REMIX",
     desc: "从参考广告中提取镜头结构与节奏。",
   },
   idea: {
-    name: "Idea 模式",
+    name: "一句话创作",
     code: "IDEA",
     desc: "从一句想法自动写脚本、做分镜并剪成片。",
   },
   manual: {
-    name: "手动生成中台",
+    name: "自由剪辑",
     code: "AGENTS",
     desc: "自由调用 Agent，按需完成一个制作环节。",
   },

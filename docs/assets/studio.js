@@ -1,4 +1,13 @@
-import { postAction } from "./post-ui.js?rev=post1";
+import {
+  isRoom,
+  cutroom,
+  mountRoom,
+  roomAction,
+  roomLibrary,
+  follow as followRemix,
+  settingsKey as remixSettingsKey,
+} from "./cutroom.js?rev=cutroom5";
+import { postAction } from "./post-ui.js?rev=cutroom5";
 import {
   portable as portablePost,
   restore as restorePost,
@@ -6,8 +15,8 @@ import {
   handoff as postHandoff,
   editSrt,
   cutSignature as postKey,
-} from "./post-model.js?rev=post1";
-import { attachReview } from "./review.js?rev=post1";
+} from "./post-model.js?rev=cutroom5";
+import { attachReview } from "./review.js?rev=cutroom5";
 import {
   engineLink,
   connectedEngine,
@@ -17,14 +26,14 @@ import {
   identity,
   ENGINE,
   fileURL,
-} from "./engine-client.js?rev=post1";
+} from "./engine-client.js?rev=cutroom5";
 import {
   directorDesk,
   directAction,
   directorInput,
   restoreDirector,
-} from "./director-ui.js?rev=post1";
-import { stages } from "./stages.js?rev=post1";
+} from "./director-ui.js?rev=cutroom5";
+import { stages } from "./stages.js?rev=cutroom5";
 import {
   isReel,
   ready,
@@ -37,10 +46,10 @@ import {
   knowledge,
   MAX,
   stamp,
-} from "./reel.js?rev=post1";
-import { reelDesk, reelAction, reelForm } from "./reel-ui.js?rev=post1";
-import { quote } from "./video-budget.js?rev=post1";
-import { artwork } from "./art.js?rev=post1";
+} from "./reel.js?rev=cutroom5";
+import { reelDesk, reelAction, reelForm } from "./reel-ui.js?rev=cutroom5";
+import { quote } from "./video-budget.js?rev=cutroom5";
+import { artwork } from "./art.js?rev=cutroom5";
 import {
   repo,
   site,
@@ -50,8 +59,8 @@ import {
   nodeNames,
   nodeTypes,
   campaignDefaults,
-} from "./demo.js?rev=post1";
-import { zip } from "./zip.js?rev=post1";
+} from "./demo.js?rev=cutroom5";
+import { zip } from "./zip.js?rev=cutroom5";
 import {
   createArk,
   defaults,
@@ -59,8 +68,8 @@ import {
   modelFault,
   validateRoutes,
   brief as cleanBrief,
-} from "./ark.js?rev=post1";
-import { ACTIVATION_URL } from "./video-budget.js?rev=post1";
+} from "./ark.js?rev=cutroom5";
+import { ACTIVATION_URL } from "./video-budget.js?rev=cutroom5";
 import {
   types,
   agents,
@@ -72,23 +81,23 @@ import {
   textNotes,
   minimum,
   manualNotes,
-} from "./projects.js?rev=post1";
-import { openProjectEditor } from "./composer.js?rev=post1";
+} from "./projects.js?rev=cutroom5";
+import { openProjectEditor } from "./composer.js?rev=cutroom5";
 import {
   referenceInput,
   getBlob,
   dropBlob,
   hydrateTask,
   unpackAttachments,
-} from "./files.js?rev=post1";
+} from "./files.js?rev=cutroom5";
 import {
   workbench,
   extras,
   callAgent,
   makeMaster,
   quality,
-} from "./workbench.js?rev=post1";
-import { produce } from "./flow.js?rev=post1";
+} from "./workbench.js?rev=cutroom5";
+import { produce } from "./flow.js?rev=cutroom5";
 let deepKey = "",
   deepModel = "deepseek-v4-flash";
 let directRun = null,
@@ -368,7 +377,16 @@ function errorNotice(p) {
 }
 function render() {
   const p = current();
-  if (sel >= (isReel(p) ? p.reel?.rows?.length || 0 : p.shots.length)) sel = 0;
+  const room = isRoom(p) && tab === "desk";
+  if (
+    sel >=
+    (room
+      ? p.auto?.board?.shots?.length || p.reel?.rows?.length || 0
+      : isReel(p)
+        ? p.reel?.rows?.length || 0
+        : p.shots.length)
+  )
+    sel = 0;
   $("#projectTitle").textContent = projectTitle(p);
   const dispatch = document.querySelector(
     ".projectactions [data-action='produce']",
@@ -399,6 +417,16 @@ function render() {
         " 条脚本"
       : (p.shots.length || 0) + " 镜头");
   const mode = projectKind(p);
+  document.body.classList.toggle("editing-room", room);
+  if (room) {
+    dispatch.hidden = true;
+    $("#projectMeta").textContent =
+      (p.brief?.ratio || "9:16") +
+      "　/　" +
+      (p.auto?.board?.shots?.length || p.reel?.rows?.length || 0) +
+      " 镜　/　" +
+      (p.auto?.board?.out ? "已出片" : "编辑中");
+  }
   $("#modeTabs").innerHTML = Object.entries(types)
     .sort(
       ([a], [b]) =>
@@ -427,19 +455,23 @@ function render() {
         `<option value="${esc(x.id)}" ${x.id === p.id ? "selected" : ""}>${esc(projectTitle(x))}</option>`,
     )
     .join("");
-  $("#modechip").textContent = directRun
-    ? "个人直连 · 本次会话"
-    : health?.configured
-      ? "方舟已配置"
-      : health
-        ? "模型与运行设置"
-        : connectedEngine()
-          ? "制作引擎已连接"
-          : "模型与运行 ↗";
+  $("#modechip").textContent = room
+    ? connectedEngine()
+      ? "制作机已连接"
+      : "连接制作机 ↗"
+    : directRun
+      ? "个人直连 · 本次会话"
+      : health?.configured
+        ? "方舟已配置"
+        : health
+          ? "模型与运行设置"
+          : connectedEngine()
+            ? "制作引擎已连接"
+            : "模型与运行 ↗";
   $("#crumb").textContent = {
-    desk: "工作台",
-    library: "素材库",
-    delivery: "投放与复盘",
+    desk: "剪辑室",
+    library: "素材",
+    delivery: "交付",
   }[tab];
   document
     .querySelectorAll("[data-tab]")
@@ -448,8 +480,8 @@ function render() {
     (busy
       ? `<div class="busybar" role="status">◌　${esc(busy)} ${batch ? '<button class="subtle" id="pauseBatch">暂停续跑</button>' : ""}</div>`
       : "") +
-    errorNotice(p) +
-    (tab === "desk"
+    (room && !p.auto?.advanced ? "" : errorNotice(p)) +
+    (tab === "desk" && !room
       ? stages(p, esc, busy) +
         '<div class="subactions studio-shortcuts">' +
         act("look", "统一人物与风格", "subtle") +
@@ -460,17 +492,35 @@ function render() {
         "</div>"
       : "") +
     (tab === "desk"
-      ? projectKind(p) === "director"
-        ? directorDesk(p, { esc, act })
-        : projectKind(p) === "remix"
-          ? isReel(p)
-            ? reelDesk(p, step, sel, { esc, act })
-            : desk(p)
-          : workbench(p, sel, { esc, act })
+      ? room
+        ? cutroom(p, { esc }, sel) +
+          (isReel(p)
+            ? '<section class="cr-advanced">' +
+              act(
+                "rx-advanced",
+                p.auto?.advanced
+                  ? "收起手动工具"
+                  : "手动精修：切点、提示词与剪辑单",
+                "cr-btn",
+              ) +
+              (p.auto?.advanced ? reelDesk(p, step, sel, { esc, act }) : "") +
+              "</section>"
+            : "")
+        : projectKind(p) === "director"
+          ? directorDesk(p, { esc, act })
+          : projectKind(p) === "remix"
+            ? isReel(p)
+              ? reelDesk(p, step, sel, { esc, act })
+              : desk(p)
+            : workbench(p, sel, { esc, act })
       : tab === "library"
-        ? library(p) + postLibrary(p) + extras(p, { esc, act })
-        : delivery(p));
+        ? roomLibrary(p, esc) +
+          library(p) +
+          postLibrary(p) +
+          extras(p, { esc, act })
+        : roomLibrary(p, esc) + delivery(p));
   attachReview(p, sel);
+  if (room) mountRoom(p, sel);
   if (busy) {
     document
       .querySelectorAll(
@@ -480,7 +530,16 @@ function render() {
   } else {
     document
       .querySelectorAll("button[data-action],button[data-tab],#projects")
-      .forEach((b) => (b.disabled = false));
+      .forEach(
+        (b) =>
+          (b.disabled =
+            b.getAttribute("aria-disabled") === "true" ||
+            !!(
+              p.auto?.job &&
+              b.closest(".cutroom") &&
+              ["rx-asset", "rx-shot"].includes(b.dataset.action)
+            )),
+      );
   }
   if (busy)
     document
@@ -778,6 +837,84 @@ async function connect(focusSlot = "") {
   <div class="subactions">${act("downloadjob", "下载任务单")}${act("import", "导入任务 / 结果")}</div><small>未安装引擎？${link(repo + "/blob/main/engine/README.md", "安装与启动说明")}。公开站点仍可直接切镜、审片与导出片段。</small>`,
   );
 }
+function roomHooks(p) {
+  return {
+    dialog,
+    field,
+    esc,
+    close,
+    save,
+    tell,
+    isCurrent: () => current().id === p.id,
+    draw: () => {
+      if (current().id === p.id) render();
+    },
+  };
+}
+async function pickRoomFile(file) {
+  if (!file) return;
+  if (!/\.(?:mp4|mov|webm)$/i.test(file.name))
+    throw Error("请选择 MP4、MOV 或 WebM 视频。");
+  const { ingest, allowed } = await import("./files.js?rev=cutroom5");
+  allowed([file]);
+  const files = await ingest([file]);
+  const previous = current(),
+    p = newLive(cleanBrief({ ratio: previous.brief?.ratio }), "", "video");
+  Object.assign(p, {
+    taskType: "remix",
+    name: file.name.replace(/\.[^.]+$/, ""),
+    attachments: files,
+    primaryId: files[0].id,
+    auto: {
+      brief: previous.auto?.brief || "",
+      quality: previous.auto?.quality || "preview",
+    },
+  });
+  sel = step = 0;
+  tab = "desk";
+  save();
+  render();
+  tell("参考片已载入，点击「一键改编成片」即可开工。");
+}
+document.addEventListener("change", async (e) => {
+  if (e.target.id === "crUpload") {
+    try {
+      await pickRoomFile(e.target.files?.[0]);
+    } catch (err) {
+      tell(err.message);
+    }
+  } else if (e.target.id === "crQuality") {
+    (current().auto ??= {}).quality = e.target.value;
+    save();
+    render();
+  }
+});
+document.addEventListener("dragover", (e) => {
+  if (e.target.closest(".cr-source")) e.preventDefault();
+});
+document.addEventListener("drop", async (e) => {
+  if (e.target.closest(".cr-source")) {
+    e.preventDefault();
+    try {
+      await pickRoomFile(e.dataTransfer.files?.[0]);
+    } catch (err) {
+      tell(err.message);
+    }
+  }
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "crBrief") {
+    const p = current();
+    (p.auto ??= {}).brief = e.target.value;
+    save();
+    const c = document.querySelector('[data-action="rx-start"]');
+    if (c && p.auto.board?.out)
+      c.textContent =
+        p.auto.lastSettings === remixSettingsKey(p)
+          ? "播放已完成的成片"
+          : "应用修改并重新出片";
+  }
+});
 function newLive(b, ref, type, campaign) {
   const p = {
     id: crypto.randomUUID(),
@@ -807,7 +944,7 @@ async function openPostExample() {
         return x.blob();
       }),
     ]);
-    const { ingest } = await import("./files.js?rev=post1");
+    const { ingest } = await import("./files.js?rev=cutroom5");
     const files = await ingest([
       new File([video], "ZEST-原片.mp4", { type: "video/mp4" }),
     ]);
@@ -1192,6 +1329,11 @@ async function invoke(kind, body) {
 }
 async function runAll() {
   let p = current();
+  if (isRoom(p)) {
+    return roomAction("start", p, sel, roomHooks(p), {}).catch((e) =>
+      tell(e.message),
+    );
+  }
   if (
     isReel(p) &&
     p.reel?.rows?.length &&
@@ -1786,6 +1928,13 @@ document.addEventListener("focusin", (e) => {
 });
 document.addEventListener("submit", submit);
 document.addEventListener("change", (e) => {
+  if (e.target.id === "crRatio") {
+    current().auto.ratio = e.target.value;
+    save();
+    render();
+  }
+});
+document.addEventListener("change", (e) => {
   if (e.target.id === "postRoute" && !busy) {
     current().post.route = e.target.value === "ark" ? "ark" : "local";
     save();
@@ -1864,11 +2013,27 @@ document.addEventListener("click", async (ev) => {
   }
   if (b.dataset.shot !== undefined) {
     sel = +b.dataset.shot;
+    if (
+      isRoom(current()) &&
+      b.classList.contains("cr-shot") &&
+      current().auto.preview === "film"
+    )
+      current().auto.preview = current().auto.board?.shots[sel]?.video
+        ? "clip"
+        : "source";
     render();
     return;
   }
   if (b.dataset.index !== undefined) sel = +b.dataset.index;
   const a = b.dataset.action;
+  if (a.startsWith("rx-")) {
+    try {
+      await roomAction(a.slice(3), current(), sel, roomHooks(current()), b);
+    } catch (e) {
+      tell(e.message);
+    }
+    return;
+  }
   if (a.startsWith("dir-")) {
     try {
       await directAction(a.slice(4), current(), directorHooks());
@@ -1923,7 +2088,7 @@ document.addEventListener("click", async (ev) => {
     try {
       const res = await fetch(base + "zest-reel.mp4");
       if (!res.ok) throw Error("示例原片不可用");
-      const { ingest } = await import("./files.js?rev=post1");
+      const { ingest } = await import("./files.js?rev=cutroom5");
       const files = await ingest([
         new File([await res.blob()], "ZEST-15秒审片示例.mp4", {
           type: "video/mp4",
@@ -2050,7 +2215,14 @@ if (Object.hasOwn(types, landingMode)) switchMode(landingMode);
 else render();
 if (location.port === "4188")
   engineLink()
-    .then(() => render())
+    .then(() => {
+      if (isRoom(current()) && tab === "desk")
+        $("#modechip").textContent = "制作机已连接";
+      else render();
+      for (const p of store.projects) {
+        if (p.auto?.job) void followRemix(p, roomHooks(p));
+      }
+    })
     .catch(() => {});
 if (!location.hostname.endsWith(".github.io"))
   fetch("/api/health", { signal: AbortSignal.timeout(4500) })
@@ -2063,6 +2235,10 @@ if (!location.hostname.endsWith(".github.io"))
     })
     .catch(() => {});
 const setup = new URLSearchParams(location.search).get("setup");
+if (new URLSearchParams(location.search).get("sample") === "remake")
+  roomAction("example", current(), sel, roomHooks(current()), {}).catch((e) =>
+    tell(e.message),
+  );
 if (setup === "cloud" || Object.hasOwn(labels, setup))
   connect(Object.hasOwn(labels, setup) ? setup : "");
 else if (new URLSearchParams(location.search).has("new")) openBrief(true);

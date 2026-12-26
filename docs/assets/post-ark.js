@@ -1,4 +1,4 @@
-import { fields } from "./post-model.js?rev=post1";
+import { fields } from "./post-model.js?rev=cutroom5";
 export async function compileArk(p, chat, structured) {
   const shot = p.shot;
   if (!/^R\d{3}$/.test(shot?.id || "") || !shot.script?.trim())

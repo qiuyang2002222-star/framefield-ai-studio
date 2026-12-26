@@ -1,6 +1,6 @@
-import { compileArk } from "./post-ark.js?rev=post1";
-import { reelArk } from "./reel-ark.js?rev=post1";
-import { fx } from "./projects.js?rev=post1";
+import { compileArk } from "./post-ark.js?rev=cutroom5";
+import { reelArk } from "./reel-ark.js?rev=cutroom5";
+import { fx } from "./projects.js?rev=cutroom5";
 export const BASE = "https://ark.cn-beijing.volces.com/api/v3";
 export const defaults = {
   vlm: "doubao-seed-2-2-turbo-261215",

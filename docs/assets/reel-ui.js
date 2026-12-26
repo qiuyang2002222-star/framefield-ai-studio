@@ -1,4 +1,4 @@
-import { postDesk } from "./post-ui.js?rev=post1";
+import { postDesk } from "./post-ui.js?rev=cutroom5";
 import {
   stamp,
   segments,
@@ -8,7 +8,7 @@ import {
   directReel,
   resolveShot,
   genSeconds,
-} from "./reel.js?rev=post1";
+} from "./reel.js?rev=cutroom5";
 import {
   sourceBlob,
   scan,
@@ -16,14 +16,14 @@ import {
   withBoards,
   cutClip,
   neuralScan,
-} from "./reel-media.js?rev=post1";
-import { reviewCard } from "./review.js?rev=post1";
+} from "./reel-media.js?rev=cutroom5";
+import { reviewCard } from "./review.js?rev=cutroom5";
 import {
   upload,
   queue,
   watch,
   capabilities,
-} from "./engine-client.js?rev=post1";
+} from "./engine-client.js?rev=cutroom5";
 const words = {
   people: "人物资产",
   assets: "产品与道具",
