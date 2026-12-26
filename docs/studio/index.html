@@ -4,6 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#272923" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; media-src 'self' https: blob:; img-src 'self' https: data:; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
     <title>Framefield · 广告复刻与投放中台</title>
     <link rel="stylesheet" href="../assets/base.css" />
     <link rel="stylesheet" href="../assets/studio.css" />
@@ -46,6 +51,9 @@
               <div class="projectline" id="projectMeta"></div>
             </div>
             <div class="projectactions">
+              <button class="btn purple sm" data-action="produce">
+                ▷ 整案生成
+              </button>
               <label class="sr" for="projects">切换项目</label
               ><select id="projects"></select
               ><button class="btn black sm" data-action="new">

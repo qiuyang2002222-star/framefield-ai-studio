@@ -10,6 +10,12 @@ import {
   campaignDefaults,
 } from "./demo.js";
 import { zip } from "./zip.js";
+import { createArk, defaults } from "./ark.js";
+import { produce } from "./flow.js";
+let directRun = null,
+  directModels = { ...defaults },
+  batch = false,
+  pauseBatch = false;
 const $ = (s) => document.querySelector(s),
   esc = (v) =>
     String(v ?? "").replace(
@@ -169,11 +175,13 @@ function render() {
         `<option value="${esc(x.id)}" ${x.id === p.id ? "selected" : ""}>${esc(x.brief.brand + " · " + x.brief.product)}</option>`,
     )
     .join("");
-  $("#modechip").textContent = health?.configured
-    ? "方舟已配置"
-    : health
-      ? "本地服务 · 待配密钥"
-      : "GitHub 展示版";
+  $("#modechip").textContent = directRun
+    ? "个人直连 · 本次会话"
+    : health?.configured
+      ? "方舟已配置"
+      : health
+        ? "本地服务 · 待配密钥"
+        : "连接火山方舟 ↗";
   $("#crumb").textContent = {
     desk: "工作台",
     library: "素材库",
@@ -183,7 +191,9 @@ function render() {
     .querySelectorAll("[data-tab]")
     .forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   $("#content").innerHTML =
-    (busy ? `<div class="busybar" role="status">◌　${esc(busy)}</div>` : "") +
+    (busy
+      ? `<div class="busybar" role="status">◌　${esc(busy)} ${batch ? '<button class="subtle" id="pauseBatch">暂停续跑</button>' : ""}</div>`
+      : "") +
     (p.note ? `<div class="error" role="alert">${esc(p.note)}</div>` : "") +
     (tab === "desk" ? desk(p) : tab === "library" ? library(p) : delivery(p));
   if (busy) {
@@ -310,7 +320,36 @@ async function connect() {
     encodeURIComponent(tpl);
   dialog(
     "模型与运行设置",
-    `<div class="note">${health ? (health.configured ? "已检测到方舟服务。输入私有工作台口令后即可逐节点运行。" : "已连接本机服务，尚未配置 ARK_API_KEY。") : "当前为 GitHub Pages 静态展台。可使用仓库云任务批量制作，或在私有 Codespace 中逐节点运行。"}</div>${health?.configured ? '<form class="fields" id="accessForm"><label>工作台口令<input type="password" name="access" autocomplete="off" required></label><div><button class="btn purple sm">连接本次会话</button></div></form>' : ""}<h3>01 / 仓库云任务</h3><p>在 ${link(secrets, "仓库 Secrets")} 添加 <code>ARK_API_KEY</code>。打开 ${link(repo + "/actions", "Actions")}，选择 <b>Framefield creative production</b>。若尚未启用，先 ${link(install, "安装工作流")} 并提交。需要时在 Variables 设置四个模型 ID 或已开通的接入点。</p><p>复制当前项目任务单，将 JSON 粘贴至 Run workflow 的 brief。成功后下载运行产物，包含脚本、三张关键帧和三段视频。公开仓库的运行输入和产物可能被查看，请只使用适合公开的简报。</p><div class="subactions">${act("copyjob", "复制任务 JSON", "btn purple sm")}${act("downloadjob", "下载任务单")}${act("import", "导入任务 / 结果")}</div><h3>02 / 私有交互工作台</h3><p>在 ${link("https://github.com/settings/codespaces", "Codespaces Secrets")} 配置 <code>ARK_API_KEY</code> 与 <code>STUDIO_ACCESS_TOKEN</code>，授权本仓库。${link(cloud, "打开私有 Codespace")} 后，从 Ports 打开 4173，导入任务单即可制作。也可在本机运行仓库中的 Node 服务。</p><div class="detail"><b>模型路由</b><p>参考拆解与分镜：Doubao Seed · 关键帧：Seedream · 视频：Seedance。正式调用按方舟账户配置计费。</p></div>`,
+    `<h3>个人直连 · 本次会话</h3>
+     <p>输入你自己的方舟 API Key，直接在此网页制作。Key 仅保留在页面内存，随请求发送至 <code>ark.cn-beijing.volces.com</code>；刷新或断开即清除。GitHub、项目文件与导出的投放包均不会收到它。</p>
+     ${
+       directRun
+         ? `<div class="note">本次会话已设置个人直连。${act("disconnect", "清除本次直连", "subtle")}</div>`
+         : `<form class="fields" id="directForm"><label>方舟 API Key<input name="key" type="password" autocomplete="off" spellcheck="false" required placeholder="仅在自己的设备上输入"></label><details><summary>模型与接入点 · 按账户开通情况修改</summary><div class="fields">${Object.entries(
+             directModels,
+           )
+             .map(([k, v]) =>
+               field(
+                 k,
+                 {
+                   vlm: "参考拆解 / VLM",
+                   llm: "分镜 / LLM",
+                   image: "文生图 / Seedream",
+                   video: "图生视频 / Seedance",
+                 }[k],
+                 v,
+                 { req: true, max: 160 },
+               ),
+             )
+             .join(
+               "",
+             )}</div></details><div class="formerror"></div><div><button class="btn purple sm">启用本次直连</button> ${link("https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey", "方舟密钥管理")}</div></form>`
+     }
+     <p>示例素材免费浏览。点击「整案生成」后会先显示本次调用范围，再按你账户的用量计费。</p>
+     ${health?.configured ? '<details><summary>使用私有服务端已有密钥</summary><form class="fields" id="accessForm"><label>工作台口令<input type="password" name="access" autocomplete="off" required></label><div><button class="btn light sm">连接私有服务</button></div></form></details>' : ""}
+     <details><summary>后台长任务 / GitHub Actions</summary><p>在 ${link(secrets, "仓库 Secrets")} 添加 ARK_API_KEY；若仓库还没有工作流，先 ${link(install, "安装工作流")} 并提交。复制任务 JSON，前往 ${link(repo + "/actions", "Actions")} 的 Framefield creative production → Run workflow 粘贴。云任务可以关闭页面，完成后下载三段视频、合片、字幕与项目文件。公开仓库请仅使用可公开的简报。</p></details>
+     <div class="subactions">${act("copyjob", "复制任务 JSON")}${act("downloadjob", "下载任务单")}${act("import", "导入任务 / 结果")}</div>
+     <details><summary>私有部署 / GitHub Codespaces</summary><p>将 ARK_API_KEY 与 STUDIO_ACCESS_TOKEN 配入 ${link("https://github.com/settings/codespaces", "Codespaces Secrets")}；${link(cloud, "打开本仓库私有 Codespace")}，从 Ports 进入 4173。也可在本机运行 Node 服务。</p></details>`,
   );
 }
 const readFileData = (f) =>
@@ -413,9 +452,45 @@ async function submit(ev) {
       tell("镜头已保存");
     }
     if (f.id === "accessForm") {
+      directRun = null;
       access = d.access;
       close();
       tell("口令仅保存在本次页面内存中");
+    }
+    if (f.id === "directForm") {
+      if (
+        location.protocol !== "https:" &&
+        !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
+      )
+        throw Error("请在 HTTPS 页面或本机工作台使用个人直连。");
+      const secret = String(d.key || "").trim();
+      if (secret.length < 12 || secret.length > 800 || /\s/.test(secret))
+        throw Error("请输入完整的方舟 API Key。");
+      directModels = Object.fromEntries(
+        Object.keys(defaults).map((k) => [
+          k,
+          String(d[k] || defaults[k]).trim(),
+        ]),
+      );
+      if (
+        Object.values(directModels).some(
+          (v) => !v || !/^[\w.-]{1,160}$/.test(v),
+        )
+      )
+        throw Error("请填写有效的模型 ID 或接入点 ID。");
+      directRun = createArk({
+        ARK_API_KEY: secret,
+        ...Object.fromEntries(
+          Object.entries(directModels).map(([k, v]) => [
+            "ARK_" + k.toUpperCase() + "_MODEL",
+            v,
+          ]),
+        ),
+      });
+      access = "";
+      f.elements.key.value = "";
+      close();
+      tell("已启用个人直连；运行时将由方舟验证模型权限。");
     }
     if (f.id === "plan") {
       if (d.landing && !safemedia(d.landing))
@@ -510,12 +585,77 @@ async function submit(ev) {
     showErr(e.message);
   }
 }
+async function invoke(kind, body) {
+  if (directRun) return directRun(kind, body);
+  const r = await fetch("/api/" + kind, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + access,
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(165000),
+  });
+  const d = await r.json();
+  if (!r.ok) {
+    const e = Error(d.error || "方舟服务暂不可用");
+    e.status = r.status;
+    throw e;
+  }
+  return d;
+}
+async function runAll() {
+  if (!directRun && (!health?.configured || !access)) return connect();
+  let p = current();
+  if (!isDemo() && p.shots.length === 3 && p.shots.every((s) => s.video)) {
+    tab = "delivery";
+    render();
+    return tell("三个镜头均已完成，可直接导出投放包");
+  }
+  if (
+    !confirm(
+      "按当前简报运行未完成节点？完整项目最多调用 1 次参考拆解、1 次分镜、3 次文生图和 3 次 5 秒视频，按方舟账户计费。请保持页面打开；可暂停，或凭已保存的任务号续跑。",
+    )
+  )
+    return;
+  if (isDemo()) {
+    p = newLive(copy(p.brief), p.reference, p.mediaType, copy(p.campaign));
+    save();
+  }
+  tab = "desk";
+  p.note = "";
+  batch = true;
+  pauseBatch = false;
+  try {
+    await produce(p, {
+      invoke,
+      paused: () => pauseBatch,
+      checkpoint: (st, i, msg) => {
+        step = st;
+        sel = i;
+        busy = msg;
+        save();
+        render();
+      },
+    });
+    tab = "library";
+    tell("整案制作完成，三个镜头已归档");
+  } catch (e) {
+    p.note = e.message;
+  } finally {
+    busy = "";
+    batch = false;
+    pauseBatch = false;
+    save();
+    render();
+  }
+}
 async function runNode(status = false) {
   const p = current(),
     s = p.shots[sel],
     kind = status ? "status" : ["analyze", "script", "image", "video"][step];
   if (isDemo()) return;
-  if (!health?.configured || !access) return connect();
+  if (!directRun && (!health?.configured || !access)) return connect();
   if (kind === "script" && !p.analysis) return tell("请先完成参考拆解");
   if (["image", "video", "status"].includes(kind) && !s)
     return tell("请先生成分镜");
@@ -543,17 +683,7 @@ async function runNode(status = false) {
   busy = status ? "正在查询任务…" : "正在运行 " + nodeNames[step] + "…";
   render();
   try {
-    const r = await fetch("/api/" + kind, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + access,
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(165000),
-    });
-    const d = await r.json();
-    if (!r.ok) throw Error(d.error || "服务暂不可用");
+    const d = await invoke(kind, body);
     if (kind === "analyze") {
       p.analysis = d;
       p.shots = [];
@@ -568,6 +698,7 @@ async function runNode(status = false) {
       delete s.status;
     } else if (kind === "video") {
       s.task = d.id;
+      delete s.uncertain;
       s.status = d.status;
       delete s.video;
     } else {
@@ -690,6 +821,23 @@ async function exportPack() {
         ].join("\n"),
       ],
     ];
+    if (p.shots.length)
+      e.push([
+        "captions.srt",
+        p.shots
+          .map(
+            (s, i) =>
+              i +
+              1 +
+              "\n00:00:" +
+              String(i * 5).padStart(2, "0") +
+              ",000 --> 00:00:" +
+              String((i + 1) * 5).padStart(2, "0") +
+              ",000\n" +
+              String(s.voice).replace(/\r?\n/g, " "),
+          )
+          .join("\n\n") + "\n",
+      ]);
     const jobs = p.shots.flatMap((s) =>
       [
         ["image", "jpg"],
@@ -760,6 +908,11 @@ $("#projects").onchange = (e) => {
   render();
 };
 document.addEventListener("click", async (ev) => {
+  if (ev.target.closest("#pauseBatch")) {
+    pauseBatch = true;
+    tell("当前请求返回后暂停；已提交的视频任务会继续处理。");
+    return;
+  }
   const b = ev.target.closest(
     "button[data-action],button[data-tab],button[data-step],button[data-shot]",
   );
@@ -786,6 +939,13 @@ document.addEventListener("click", async (ev) => {
   else if (a === "play" || a === "clip" || a === "still")
     playback(a === "play", a === "still");
   else if (a === "connect") await connect();
+  else if (a === "disconnect") {
+    directRun = null;
+    access = "";
+    close();
+    render();
+    tell("本次会话凭据已清除");
+  } else if (a === "produce") await runAll();
   else if (a === "run" || a === "status") await runNode(a === "status");
   else if (a.startsWith("go-")) {
     step = { "go-script": 1, "go-image": 2, "go-video": 3 }[a];
