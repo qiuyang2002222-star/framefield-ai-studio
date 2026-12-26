@@ -1,6 +1,6 @@
 """Start only this workspace's local services; Ctrl+C closes processes started here."""
 
-import sys, subprocess, socket, signal, time
+import sys, subprocess, socket, signal, time, os, secrets
 from pathlib import Path
 from common import ROOT
 
@@ -73,6 +73,8 @@ if __name__ == "__main__":
             )
         ll = next((ROOT / "llama").rglob("llama-server"), None)
         if ll and (weights / "director.gguf").is_file():
+            if not alive(8093):
+                os.environ.setdefault("LLAMA_API_KEY", secrets.token_urlsafe(32))
             spawn(
                 8093,
                 [
@@ -81,6 +83,8 @@ if __name__ == "__main__":
                     str(weights / "director.gguf"),
                     "--alias",
                     "local-director",
+                    "--cors-origins",
+                    "localhost",
                     "--host",
                     "127.0.0.1",
                     "--port",

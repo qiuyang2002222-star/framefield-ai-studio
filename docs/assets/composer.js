@@ -5,9 +5,9 @@ import {
   minimum,
   assetKind,
   title,
-} from "./projects.js?rev=studio4";
-import { accept, allowed, ingest, dropBlob } from "./files.js?rev=studio4";
-import { brief, media } from "./ark.js?rev=studio4";
+} from "./projects.js?rev=studio4b";
+import { accept, allowed, ingest, dropBlob } from "./files.js?rev=studio4b";
+import { brief, media } from "./ark.js?rev=studio4b";
 export function openProjectEditor({
   p,
   fresh,

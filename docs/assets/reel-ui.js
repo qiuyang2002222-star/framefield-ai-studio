@@ -7,7 +7,7 @@ import {
   directReel,
   resolveShot,
   genSeconds,
-} from "./reel.js?rev=studio4";
+} from "./reel.js?rev=studio4b";
 import {
   sourceBlob,
   scan,
@@ -15,14 +15,14 @@ import {
   withBoards,
   cutClip,
   neuralScan,
-} from "./reel-media.js?rev=studio4";
-import { reviewCard } from "./review.js?rev=studio4";
+} from "./reel-media.js?rev=studio4b";
+import { reviewCard } from "./review.js?rev=studio4b";
 import {
   upload,
   queue,
   watch,
   capabilities,
-} from "./engine-client.js?rev=studio4";
+} from "./engine-client.js?rev=studio4b";
 const words = {
   people: "人物资产",
   assets: "产品与道具",

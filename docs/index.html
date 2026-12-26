@@ -78,27 +78,30 @@
             <div class="eyebrow">CASE 001 <span>·</span> AI 广告生产</div>
             <h3>爆款广告复刻<br />与投放中台</h3>
             <p>
-              可以从一条参考广告、一句想法或一个独立工位开始。用脚本、提示词、文生图和图生视频 Agent 制作素材，再剪辑成片、检查画幅与时长，导出投放包。
+              四种入口：复刻参考广告、从 Idea 创作、手动工位和 C
+              端导演。逐镜播放核对切点，沿用同一人物与色板生成素材；导演可自主规划并交付可播放样片和剪映草稿。
             </p>
             <a class="btn purple" href="./studio/">打开 Framefield <b>↗</b></a>
           </div>
           <div class="casepipe">
             <div class="pipelinecap">
               <span class="mono">PRODUCTION GRAPH</span
-              ><span class="pipetag">4 个模型节点</span>
+              ><span class="pipetag">4 个制作环节</span>
             </div>
             <div class="pipes">
               <div>
-                <em>01</em><strong>参考广告拆解</strong><small>VLM</small>
+                <em>01</em><strong>原片切镜与理解</strong
+                ><small>TransNet V2 / VLM</small>
               </div>
               <div>
                 <em>02</em><strong>原创分镜脚本</strong><small>LLM</small>
               </div>
               <div>
-                <em>03</em><strong>创意关键帧</strong><small>SEEDREAM</small>
+                <em>03</em><strong>开源图像与视频</strong><small>ComfyUI</small>
               </div>
               <div>
-                <em>04</em><strong>动态广告片段</strong><small>SEEDANCE</small>
+                <em>04</em><strong>导演剪辑与交付</strong
+                ><small>剪映 MCP / MP4</small>
               </div>
             </div>
             <div class="deliverline">↳ &nbsp; 投放计划、素材清单与复盘指标</div>
@@ -131,7 +134,14 @@
     </main>
     <footer class="foot wrap">
       <b>邱阳 / QIU YANG</b><span>FRAMEFIELD · AI PRODUCT PORTFOLIO</span
-      ><a href="#top" onclick="window.scrollTo(0,0);return false">回到顶部 ↑</a>
+      ><a
+        href="#top"
+        onclick="
+          window.scrollTo(0, 0);
+          return false;
+        "
+        >回到顶部 ↑</a
+      >
     </footer>
     <dialog id="reel">
       <form method="dialog">

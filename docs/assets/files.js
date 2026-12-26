@@ -1,4 +1,4 @@
-import { assetKind } from "./projects.js?rev=studio4";
+import { assetKind } from "./projects.js?rev=studio4b";
 export const accept = ".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm,.txt,.md,.pdf";
 const MB = 1048576;
 let pending;

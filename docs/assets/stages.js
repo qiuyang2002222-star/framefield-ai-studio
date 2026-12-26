@@ -1,5 +1,5 @@
-import { kind } from "./projects.js?rev=studio4";
-import { isReel } from "./reel.js?rev=studio4";
+import { kind } from "./projects.js?rev=studio4b";
+import { isReel } from "./reel.js?rev=studio4b";
 export function stages(p, esc, busy) {
   let vals;
   const shots = p.shots || [],
@@ -91,7 +91,10 @@ export function stages(p, esc, busy) {
             (s?.video
               ? "就绪"
               : s?.task
-                ? esc(s.status || "排队中")
+                ? esc(
+                    (Number.isFinite(s.percent) ? s.percent + "% · " : "") +
+                      (s.detail || s.status || "排队中"),
+                  )
                 : "待生成") +
             "</span>"
           );

@@ -1,5 +1,5 @@
-import { getBlob, videoObject, eventOn } from "./files.js?rev=studio4";
-import { segments } from "./reel.js?rev=studio4";
+import { getBlob, videoObject, eventOn } from "./files.js?rev=studio4b";
+import { segments } from "./reel.js?rev=studio4b";
 const rel = (p) => new URL(p, import.meta.url).href;
 export async function sourceBlob(p) {
   const a =

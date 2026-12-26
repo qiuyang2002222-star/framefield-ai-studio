@@ -1,4 +1,4 @@
-import { MAX, observe, groupsFor, creative } from "./reel.js?rev=studio4";
+import { MAX, observe, groupsFor, creative } from "./reel.js?rev=studio4b";
 export async function reelArk(kind, p, { chat, structured, media, brief }) {
   const rs = p.rows,
     global = kind === "reel-structure";

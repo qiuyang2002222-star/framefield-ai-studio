@@ -1,4 +1,4 @@
-import { attachReview } from "./review.js?rev=studio4";
+import { attachReview } from "./review.js?rev=studio4b";
 import {
   engineLink,
   connectedEngine,
@@ -8,14 +8,14 @@ import {
   identity,
   ENGINE,
   fileURL,
-} from "./engine-client.js?rev=studio4";
+} from "./engine-client.js?rev=studio4b";
 import {
   directorDesk,
   directAction,
   directorInput,
   restoreDirector,
-} from "./director-ui.js?rev=studio4";
-import { stages } from "./stages.js?rev=studio4";
+} from "./director-ui.js?rev=studio4b";
+import { stages } from "./stages.js?rev=studio4b";
 import {
   isReel,
   ready,
@@ -28,10 +28,10 @@ import {
   knowledge,
   MAX,
   stamp,
-} from "./reel.js?rev=studio4";
-import { reelDesk, reelAction, reelForm } from "./reel-ui.js?rev=studio4";
-import { quote } from "./video-budget.js?rev=studio4";
-import { artwork } from "./art.js?rev=studio4";
+} from "./reel.js?rev=studio4b";
+import { reelDesk, reelAction, reelForm } from "./reel-ui.js?rev=studio4b";
+import { quote } from "./video-budget.js?rev=studio4b";
+import { artwork } from "./art.js?rev=studio4b";
 import {
   repo,
   site,
@@ -41,8 +41,8 @@ import {
   nodeNames,
   nodeTypes,
   campaignDefaults,
-} from "./demo.js?rev=studio4";
-import { zip } from "./zip.js?rev=studio4";
+} from "./demo.js?rev=studio4b";
+import { zip } from "./zip.js?rev=studio4b";
 import {
   createArk,
   defaults,
@@ -50,8 +50,8 @@ import {
   modelFault,
   validateRoutes,
   brief as cleanBrief,
-} from "./ark.js?rev=studio4";
-import { ACTIVATION_URL } from "./video-budget.js?rev=studio4";
+} from "./ark.js?rev=studio4b";
+import { ACTIVATION_URL } from "./video-budget.js?rev=studio4b";
 import {
   types,
   agents,
@@ -63,23 +63,23 @@ import {
   textNotes,
   minimum,
   manualNotes,
-} from "./projects.js?rev=studio4";
-import { openProjectEditor } from "./composer.js?rev=studio4";
+} from "./projects.js?rev=studio4b";
+import { openProjectEditor } from "./composer.js?rev=studio4b";
 import {
   referenceInput,
   getBlob,
   dropBlob,
   hydrateTask,
   unpackAttachments,
-} from "./files.js?rev=studio4";
+} from "./files.js?rev=studio4b";
 import {
   workbench,
   extras,
   callAgent,
   makeMaster,
   quality,
-} from "./workbench.js?rev=studio4";
-import { produce } from "./flow.js?rev=studio4";
+} from "./workbench.js?rev=studio4b";
+import { produce } from "./flow.js?rev=studio4b";
 let deepKey = "",
   deepModel = "deepseek-v4-flash";
 let directRun = null,
@@ -622,7 +622,8 @@ const directorHooks = () => ({
 });
 async function engineReady(kind) {
   try {
-    if (!connectedEngine()) await engineLink();
+    if (!connectedEngine() || !capabilities()?.comfy?.[kind])
+      await engineLink();
     if (
       kind &&
       ["image", "video"].includes(kind) &&
@@ -706,6 +707,7 @@ async function connect(focusSlot = "") {
   dialog(
     "模型与运行设置",
     `<section class="engine-summary"><b>本机制作引擎</b><p>图像用 SD 1.5，视频用 AnimateDiff；剪辑和剪映草稿也在制作机完成。</p><p>${caps ? ["ComfyUI：" + (caps.comfy.service ? "在线" : "未启动"), "生图：" + (caps.comfy.image ? "就绪" : "缺权重"), "视频：" + (caps.comfy.video ? "就绪" : "缺节点或权重"), "TransNet：" + (caps.scene ? "就绪" : "未安装"), "本机导演：" + (caps.localPlanner ? "就绪" : "未启动")].join(" · ") : "尚未连接制作机"}</p></section>
+  <details><summary>查看开源生成实测样片 · 3 秒</summary><video controls playsinline preload="none" src="../assets/comfy-example.mp4"></video><p>SD 1.5 文生图 → AnimateDiff 生成 12 张运动帧 → FFmpeg 插帧至 24fps。此样片在 16 GB Apple Silicon 机器上制作。</p></details>
   <form class="engine-form" id="engineForm"><label>本机连接码（使用本机中台时免填）<input type="password" name="code" autocomplete="off"></label><div class="subactions"><button class="btn purple sm">连接 / 检查引擎</button><a href="${ENGINE}/pair" target="_blank" rel="noreferrer" class="link">获取本机连接码 ↗</a><a href="${ENGINE}/studio/" target="_blank" rel="noreferrer" class="link">打开本机中台 ↗</a></div><div class="formerror"></div></form><hr>
   <details ${focusSlot ? "open" : ""}><summary>方舟 · 仅用于视觉理解、脚本和规划</summary><form class="fields" id="directForm"><label>方舟 API Key<input type="password" autocomplete="off" name="key" placeholder="${directSecret ? "留空沿用本次连接" : "只保存在本次会话"}"></label>${Object.entries(
     directModels,
@@ -1268,6 +1270,8 @@ async function runNode(status = false) {
       delete s.video;
     } else {
       s.status = d.status;
+      s.percent = d.percent;
+      s.detail = d.detail;
       if (d.url) s.video = d.url;
       if (d.error) p.note = "视频任务：" + d.error;
     }
@@ -1762,7 +1766,7 @@ document.addEventListener("click", async (ev) => {
     try {
       const res = await fetch(base + "zest-reel.mp4");
       if (!res.ok) throw Error("示例原片不可用");
-      const { ingest } = await import("./files.js?rev=studio4");
+      const { ingest } = await import("./files.js?rev=studio4b");
       const files = await ingest([
         new File([await res.blob()], "ZEST-15秒审片示例.mp4", {
           type: "video/mp4",

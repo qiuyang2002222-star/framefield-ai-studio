@@ -1,6 +1,7 @@
 """Local ComfyUI API-format workflow builder and queue client. No cloud fallback."""
 
-import os, time, secrets, tempfile
+import os, time, secrets, tempfile, asyncio, json
+import aiohttp
 from pathlib import Path
 import httpx
 from common import newfile, run, binary
@@ -98,6 +99,78 @@ def capabilities():
         }
 
 
+async def wait_prompt(job, client_id, progress):
+    """Recover from missed socket events using authoritative queue history."""
+    endpoint = BASE.replace("http://", "ws://").replace("https://", "wss://") + "/ws"
+    async with aiohttp.ClientSession(
+        timeout=aiohttp.ClientTimeout(total=30)
+    ) as session:
+        socket = None
+        try:
+            try:
+                socket = await session.ws_connect(
+                    endpoint, params={"clientId": client_id}
+                )
+            except (aiohttp.ClientError, OSError):
+                pass
+            deadline = time.monotonic() + 1500
+            while time.monotonic() < deadline:
+                async with session.get(BASE + "/history/" + job) as resp:
+                    history = (await resp.json()).get(job)
+                    if history:
+                        return history
+                if socket is None or socket.closed:
+                    await asyncio.sleep(1)
+                    continue
+                try:
+                    event = await socket.receive(timeout=1)
+                except asyncio.TimeoutError:
+                    continue
+                if event.type != aiohttp.WSMsgType.TEXT:
+                    continue
+                msg = json.loads(event.data)
+                d = msg.get("data", {})
+                if d.get("prompt_id") != job:
+                    continue
+                if msg.get("type") == "progress" and d.get("max"):
+                    progress(
+                        round(20 + 63 * d["value"] / d["max"]),
+                        f"扩散采样 {d['value']} / {d['max']} 步",
+                    )
+                elif msg.get("type") == "executing" and str(d.get("node")) == "6":
+                    progress(86, "VAE 解码生成结果")
+            raise ValueError("工作流等待超时，ComfyUI 任务号：" + job)
+        finally:
+            if socket:
+                await socket.close()
+
+
+def encode_frames(td, frames, seconds, result):
+    # Hold the tail for interpolation look-ahead; trim to the planned runtime.
+    run(
+        [
+            binary("ffmpeg"),
+            "-v",
+            "error",
+            "-framerate",
+            str(frames / seconds),
+            "-i",
+            str(Path(td) / "%04d.png"),
+            "-vf",
+            "tpad=stop_mode=clone:stop_duration=2,minterpolate=fps=24:mi_mode=mci:mc_mode=aobmc:me_mode=bidir",
+            "-t",
+            str(seconds),
+            "-pix_fmt",
+            "yuv420p",
+            "-c:v",
+            "libx264",
+            "-movflags",
+            "+faststart",
+            str(result),
+        ]
+    )
+
+
 def generate(kind, prompt, ratio, seconds, seed, image, progress, quick=False):
     caps = capabilities()
     if not caps[kind]:
@@ -147,21 +220,16 @@ def generate(kind, prompt, ratio, seconds, seed, image, progress, quick=False):
             steps,
             denoise=0.48 if kind == "video" else 0.70,
         )
+        client_id = "framefield-" + secrets.token_hex(8)
         out = c.post(
             "/prompt",
-            json={"prompt": wf, "client_id": "framefield-" + secrets.token_hex(8)},
+            json={"prompt": wf, "client_id": client_id},
         )
         if not out.is_success:
             raise ValueError("ComfyUI 拒绝工作流：" + out.text[:450])
         job = out.json()["prompt_id"]
         progress(12, "ComfyUI 排队 · " + job)
-        for _ in range(1500):
-            j = c.get("/history/" + job).json().get(job)
-            if j:
-                break
-            time.sleep(1)
-        else:
-            raise ValueError("工作流等待超时，ComfyUI 任务号：" + job)
+        j = asyncio.run(wait_prompt(job, client_id, progress))
         if j.get("status", {}).get("status_str") == "error":
             reason = next(
                 (
@@ -194,28 +262,7 @@ def generate(kind, prompt, ratio, seconds, seed, image, progress, quick=False):
             with tempfile.TemporaryDirectory() as td:
                 for i, v in enumerate(imgs):
                     Path(td, f"{i:04}.png").write_bytes(fetch(v))
-                run(
-                    [
-                        binary("ffmpeg"),
-                        "-v",
-                        "error",
-                        "-framerate",
-                        str(frames / seconds),
-                        "-i",
-                        td + "/%04d.png",
-                        "-vf",
-                        "fps=24",
-                        "-t",
-                        str(seconds),
-                        "-pix_fmt",
-                        "yuv420p",
-                        "-c:v",
-                        "libx264",
-                        "-movflags",
-                        "+faststart",
-                        str(result),
-                    ]
-                )
+                encode_frames(td, frames, seconds, result)
         return {
             "asset": result.name,
             "workflowId": job,

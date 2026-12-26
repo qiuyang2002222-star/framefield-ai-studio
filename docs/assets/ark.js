@@ -1,5 +1,5 @@
-import { reelArk } from "./reel-ark.js?rev=studio4";
-import { fx } from "./projects.js?rev=studio4";
+import { reelArk } from "./reel-ark.js?rev=studio4b";
+import { fx } from "./projects.js?rev=studio4b";
 export const BASE = "https://ark.cn-beijing.volces.com/api/v3";
 export const defaults = {
   vlm: "doubao-seed-2-2-turbo-261215",

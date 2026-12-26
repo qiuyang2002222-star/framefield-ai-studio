@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 浏览器审片 | FFmpeg.wasm 快速切镜、TransNet V2 ONNX、稳定画面突变补充 | 连续原片时间线、逐镜缩略图、可循环视频、独立 MP4；两种切法可对照和修订 |
 | 文生图 | ComfyUI / SD 1.5；已有参考关键帧可走 img2img | 主体、风格、英文提示词、种子 → PNG |
-| 图生视频 | AnimateDiff v2、首帧 VAE latent、时序去噪，再用 FFmpeg 编码 | 12 个生成帧构成常规运动样片，输出 24fps MP4；并非逐输出帧生成，不保证人脸身份一致 |
+| 图生视频 | AnimateDiff v2、首帧 VAE latent、时序去噪，再用 FFmpeg 运动插帧和编码 | 12 个生成帧构成常规运动样片，插帧为 24fps MP4；并非逐输出帧生成，不保证人脸身份一致 |
 | 导演规划 | 本机 llama.cpp / Qwen2.5，或通过本机代理接 DeepSeek、方舟文本接口 | 目标、素材名和时长 → 可审核、有界的镜头清单；文本规划器不声称看到视频内容 |
 | 剪映 | 自建 **Framefield Jianying MCP**（非剪映官方服务），使用 MCP SDK stdio 和 pyJianYingDraft | 创建新的草稿，含独立视频和字幕轨；另一个工具用 FFmpeg 输出可播放 MP4，不依赖桌面剪映自动导出 |
 
@@ -19,4 +19,3 @@ Apple Silicon 上需 FFmpeg / ffprobe、Python 3 与 git。首次运行 `bash en
 连接其他 MCP 客户端：以本机 venv 的 python 为命令、`engine/jianying_mcp.py` 的绝对路径为参数，通过 stdio 执行 `initialize → tools/list → tools/call`。仅公开 `create_jianying_draft` 和 `render_preview`；参数为 `ratio`、`rows:[{asset,start,duration,caption}]`。asset 必须是已上传的素材 ID。云端 Key 仅供所选语言接口使用，不写入项目、任务或导出文件。
 
 **选型依据与边界：** [参考视频「非剪 5.0」](https://www.bilibili.com/video/BV1pRmUz2EvC/) 与[切镜实现](https://github.com/s840207702/feijian/blob/main/packages/core/lib/src/split/shot_detect.dart)展示了运动、闪白、叠化需要分别处理。本项目并未移植其 GPL 源码。[TransNet V2](https://github.com/soCzech/TransNetV2) 以 100 帧窗口、两侧各 25 帧上下文运行；ONNX 权重来自 [elya5 固定版本](https://huggingface.co/elya5/transnetv2/tree/e1cfcb717af91e41ffb84b5fd851505682c576ee)。渐变转场没有唯一正确帧，建议用「看切点前后」人工确认。其他来源：[ComfyUI](https://github.com/Comfy-Org/ComfyUI)、[AnimateDiff](https://huggingface.co/guoyww/animatediff)、[SD 1.5](https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive)、[Qwen2.5](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF)、[pyJianYingDraft](https://github.com/GuanYixuan/pyJianYingDraft)、[DeepSeek 接口](https://api-docs.deepseek.com/)。模型权重按各自的发布条件使用；仅浏览器切镜权重随网页发布。
-

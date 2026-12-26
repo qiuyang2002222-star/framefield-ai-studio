@@ -1,5 +1,5 @@
-import { isReel, ready, resolveShot, genSeconds } from "./reel.js?rev=studio4";
-import { kind, direction, textNotes } from "./projects.js?rev=studio4";
+import { isReel, ready, resolveShot, genSeconds } from "./reel.js?rev=studio4b";
+import { kind, direction, textNotes } from "./projects.js?rev=studio4b";
 // Persist each accepted task ID before polling. Resume consumes existing outputs.
 export async function produce(
   project,
@@ -82,6 +82,8 @@ export async function produce(
       tick(3, i, s.id + " · 查询视频任务（" + (j + 1) + "）");
       const v = await invoke("status", { id: s.task });
       s.status = v.status;
+      s.percent = v.percent;
+      s.detail = v.detail;
       if (v.status === "succeeded") {
         s.video = v.url;
         tick(3, i, s.id + " · 视频已保存");
@@ -97,7 +99,14 @@ export async function produce(
             (v.error || "") +
             "。请检查后从视频节点手动重提。",
         );
-      tick(3, i, s.id + " · 视频制作中");
+      tick(
+        3,
+        i,
+        s.id +
+          " · " +
+          (Number.isFinite(v.percent) ? v.percent + "% · " : "") +
+          (v.detail || "视频制作中"),
+      );
       await wait(10000);
     }
     if (!complete) throw Error("已到本轮等待上限，任务号已保存，可稍后续跑。");

@@ -6,15 +6,15 @@ import {
   fx,
   textNotes,
   qcChecks,
-} from "./projects.js?rev=studio4";
+} from "./projects.js?rev=studio4b";
 import {
   getBlob,
   putBlob,
   dropBlob,
   inspectVideo,
   jpeg,
-} from "./files.js?rev=studio4";
-import { clipBlob, timeline, renderCut } from "./cut.js?rev=studio4";
+} from "./files.js?rev=studio4b";
+import { clipBlob, timeline, renderCut } from "./cut.js?rev=studio4b";
 export function extras(p, { esc, act }) {
   const attach = (p.attachments || [])
     .map(
@@ -230,6 +230,8 @@ export async function callAgent(
   }
   if (op === "status") {
     s.status = d.status;
+    s.percent = d.percent;
+    s.detail = d.detail;
     if (d.url) s.video = d.url;
     if (d.error) p.note = d.error;
   }

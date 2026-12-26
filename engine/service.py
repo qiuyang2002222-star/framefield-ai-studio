@@ -39,6 +39,8 @@ async def protect(req, call):
     if req.headers.get("host", "") not in [f"127.0.0.1:{PORT}", f"localhost:{PORT}"]:
         return JSONResponse({"detail": "仅限本机"}, 403)
     origin = req.headers.get("origin")
+    if req.url.path == "/pair" and origin and origin not in allowed[:2]:
+        return JSONResponse({"detail": "请直接在本机窗口获取连接码"}, 403)
     if origin and origin not in allowed:
         return JSONResponse({"detail": "未允许此来源"}, 403)
     if (
@@ -100,6 +102,9 @@ def health(r: Request):
         local = httpx.get(
             os.environ.get("DIRECTOR_LOCAL_URL", "http://127.0.0.1:8093/v1")
             + "/models",
+            headers={"Authorization": "Bearer " + os.environ["LLAMA_API_KEY"]}
+            if os.environ.get("LLAMA_API_KEY")
+            else {},
             timeout=2,
         ).is_success
     except Exception:

@@ -6,8 +6,10 @@ import {
   engineLink,
   fileURL,
   identity,
-} from "./engine-client.js?rev=studio4";
-import { getBlob } from "./files.js?rev=studio4";
+  connectedEngine,
+  material,
+} from "./engine-client.js?rev=studio4b";
+import { getBlob, jpeg } from "./files.js?rev=studio4b";
 export function restoreDirector(v = {}) {
   const d = {
     goal: String(v.goal || "").slice(0, 2000),
@@ -17,6 +19,8 @@ export function restoreDirector(v = {}) {
     mode: v.mode === "generate" ? "generate" : "footage",
     example: v.example === true,
     dirty: !!v.dirty,
+    target: Math.min(90, Math.max(0, Number(v.target) || 0)) || "",
+    aspect: ["9:16", "16:9", "1:1"].includes(v.aspect) ? v.aspect : "auto",
   };
   if (v.plan) {
     const p = v.plan;
@@ -26,6 +30,7 @@ export function restoreDirector(v = {}) {
       title: String(p.title || "样片").slice(0, 90),
       style: String(p.style || "").slice(0, 700),
       model: String(p.model || "").slice(0, 160),
+      ratio: ["9:16", "16:9", "1:1"].includes(p.ratio) ? p.ratio : undefined,
       mode: p.mode === "generate" ? "generate" : "footage",
       shots: p.shots.map((s, i) => {
         if (
@@ -75,7 +80,22 @@ export function directorDesk(p, { esc, act }) {
   return (
     '<div class="director-grid"><section class="panel"><span class="micro">DIRECTOR / BRIEF</span><h2>一句话做样片</h2><label>创作目标<textarea id="directorGoal" rows="4" maxlength="2000" placeholder="例如：把气泡水素材剪成一条 8 秒的清爽夏日广告">' +
     esc(d.goal || "") +
-    '</textarea></label><label>导演模型<select id="directorProvider">' +
+    '</textarea></label><div class="pair"><label>目标秒数<input id="directorTarget" type="number" min="1" max="90" placeholder="按目标自动判断" value="' +
+    esc(d.target || "") +
+    '"></label><label>样片画幅<select id="directorAspect">' +
+    ["auto", "16:9", "9:16", "1:1"]
+      .map(
+        (x) =>
+          '<option value="' +
+          x +
+          '" ' +
+          ((d.aspect || "auto") === x ? "selected" : "") +
+          ">" +
+          (x === "auto" ? "按创作目标" : x) +
+          "</option>",
+      )
+      .join("") +
+    '</select></label></div><label>导演模型<select id="directorProvider">' +
     Object.entries(fields)
       .map(
         ([v, n]) =>
@@ -101,6 +121,7 @@ export function directorDesk(p, { esc, act }) {
     '</p><div class="director-actions">' +
     act("brief", "项目素材") +
     act("dir-example", "使用示例素材") +
+    act("connect", connectedEngine() ? "查看引擎状态" : "连接本机引擎") +
     '</div><div class="director-actions">' +
     act("dir-plan", "先看计划") +
     act("dir-auto", "自主生成样片", "btn purple sm") +
@@ -139,7 +160,7 @@ export function directorDesk(p, { esc, act }) {
           .join("") +
         act("dir-edit", "校对 / 修改计划") +
         act("dir-render", "执行本次计划", "btn purple sm")
-      : "<p>这里会显示每镜的用途、字幕、镜头动作和时长。完成后可播放样片、下载可编辑草稿。</p>") +
+      : '<p>计划生成后，这里可核对每镜的字幕、动作与时长。</p><figure><video controls preload="metadata" playsinline src="../assets/director-example.mp4"></video><figcaption>实际运行示例 · 本机 Qwen 规划，剪映 MCP 剪辑三镜，目标 6 秒。使用工作室原有素材。</figcaption></figure>') +
     (out
       ? '<hr><h3>已生成样片</h3><video controls playsinline preload="metadata" src="' +
         esc(fileURL(out.video)) +
@@ -155,6 +176,8 @@ export function directorDesk(p, { esc, act }) {
 export function directorInput(e, p, save) {
   const k = {
     directorGoal: "goal",
+    directorTarget: "target",
+    directorAspect: "aspect",
     directorProvider: "provider",
     directorMode: "mode",
   }[e.target.id];
@@ -273,6 +296,7 @@ export async function directAction(op, p, h) {
     delete d.active;
     if (kind === "plan") {
       d.plan = result;
+      if (result.ratio) p.brief.ratio = result.ratio;
       d.dirty = false;
       delete d.out;
     } else d.out = result;
@@ -300,6 +324,8 @@ export async function directAction(op, p, h) {
       }
       await track("plan", {
         goal: d.goal,
+        target: d.target,
+        aspect: d.aspect,
         mode: d.mode || "footage",
         provider: d.provider || "local",
         sources,
@@ -308,13 +334,22 @@ export async function directAction(op, p, h) {
         ...credentials,
       });
     }
-    if (op === "render" || initial === "direct" || continueAuto)
+    if (op === "render" || initial === "direct" || continueAuto) {
+      const prefs = identity(p),
+        ref = (p.attachments || []).find(
+          (a) => a.kind === "image" && a.id === prefs.anchorId,
+        );
       await track("direct", {
+        anchorAsset:
+          !resume && d.plan?.mode === "generate" && prefs.anchor && ref
+            ? await material(await jpeg(await getBlob(ref.id)))
+            : undefined,
         plan: d.plan,
         ratio: p.brief.ratio,
         seed: identity(p).seed,
         look: identity(p),
       });
+    }
     h.tell(d.out ? "样片与剪映草稿已保存" : "导演计划已保存");
   } finally {
     h.progress("");

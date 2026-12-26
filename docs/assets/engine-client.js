@@ -15,10 +15,7 @@ export const connectedEngine = () => !!token;
 export const capabilities = () => caps;
 export async function engineLink(code = "") {
   if (code) token = String(code).trim();
-  else if (
-    !token &&
-    [ENGINE, "http://localhost:4188"].includes(location.origin)
-  ) {
+  else if ([ENGINE, "http://localhost:4188"].includes(location.origin)) {
     const r = await fetch(location.origin + "/engine/session", {
       headers: { "X-Framefield-Session": "local" },
     });
@@ -138,6 +135,8 @@ export async function mediaRun(
     const j = await request("/jobs/" + b.id.slice(3));
     return {
       status: j.status === "failed" ? "failed" : j.status,
+      percent: j.percent,
+      detail: j.message,
       ...(j.result ? { url: fileURL(j.result.asset) } : {}),
       error: j.status === "failed" ? j.message : "",
     };
@@ -163,7 +162,7 @@ export async function mediaRun(
       (a) => a.id === prefs.anchorId && a.kind === "image",
     )
   ) {
-    const { getBlob, jpeg } = await import("./files.js?rev=studio4");
+    const { getBlob, jpeg } = await import("./files.js?rev=studio4b");
     image = await material(await jpeg(await getBlob(prefs.anchorId)));
   } else if (anchor) image = await material(anchor);
   let jobId = kind === "image" && saved?.imageJob;
@@ -183,7 +182,9 @@ export async function mediaRun(
   }
   if (kind === "video") return { id: "cf:" + jobId, status: "queued" };
   try {
-    const res = await watch(jobId, (j) => notice(j.message));
+    const res = await watch(jobId, (j) =>
+      notice(j.percent + "% · " + j.message),
+    );
     if (saved) delete saved.imageJob;
     return { url: fileURL(res.asset) };
   } catch (e) {
@@ -192,7 +193,5 @@ export async function mediaRun(
       if (status?.status === "failed") delete saved.imageJob;
     }
     throw e;
-  } finally {
-    if (saved?.imageJob && saved.image) delete saved.imageJob;
   }
 }
