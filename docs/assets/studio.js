@@ -10,7 +10,33 @@ import {
   campaignDefaults,
 } from "./demo.js";
 import { zip } from "./zip.js";
-import { createArk, defaults } from "./ark.js";
+import { createArk, defaults, brief as cleanBrief } from "./ark.js";
+import {
+  types,
+  agents,
+  effects,
+  fx,
+  kind as projectKind,
+  title as projectTitle,
+  direction,
+  textNotes,
+  minimum,
+} from "./projects.js";
+import { openProjectEditor } from "./composer.js";
+import {
+  referenceInput,
+  getBlob,
+  dropBlob,
+  hydrateTask,
+  unpackAttachments,
+} from "./files.js";
+import {
+  workbench,
+  extras,
+  callAgent,
+  makeMaster,
+  quality,
+} from "./workbench.js";
 import { produce } from "./flow.js";
 let directRun = null,
   directModels = { ...defaults },
@@ -112,6 +138,10 @@ function close() {
 }
 $("#closeModal").onclick = close;
 $("#modal").onclose = () => {
+  if (objectPreview) {
+    URL.revokeObjectURL(objectPreview);
+    objectPreview = "";
+  }
   $("#modalBody")
     .querySelectorAll("video")
     .forEach((v) => v.pause());
@@ -137,7 +167,14 @@ const filedl = (blob, name) => {
   setTimeout(() => URL.revokeObjectURL(u), 30000);
 };
 const bundle = (p) => ({
-  version: 1,
+  version: 2,
+  taskType: projectKind(p),
+  name: p.name || "",
+  idea: p.idea || "",
+  agent: p.agent || "script",
+  primaryId: p.primaryId || "",
+  attachments: p.attachments || [],
+  inputs: p.inputs || {},
   brief: p.brief,
   reference: p.reference,
   mediaType: p.mediaType,
@@ -161,9 +198,14 @@ function counts(p) {
 function render() {
   const p = current();
   if (sel >= p.shots.length) sel = 0;
-  $("#projectTitle").textContent = p.brief.brand + " / " + p.brief.product;
+  $("#projectTitle").textContent = projectTitle(p);
+  const dispatch = document.querySelector(
+    ".projectactions [data-action='produce']",
+  );
+  dispatch.hidden = projectKind(p) === "manual";
+  dispatch.textContent = p.master ? "▶ 查看成片" : "▷ 整案生成";
   $("#projectMeta").textContent =
-    (isDemo() ? "原创样片 · 示例项目" : "我的项目 · 方舟生产") +
+    (isDemo() ? "原创样片 · 示例项目" : types[projectKind(p)].name) +
     "　/　" +
     p.brief.ratio +
     "　/　" +
@@ -172,7 +214,7 @@ function render() {
   $("#projects").innerHTML = store.projects
     .map(
       (x) =>
-        `<option value="${esc(x.id)}" ${x.id === p.id ? "selected" : ""}>${esc(x.brief.brand + " · " + x.brief.product)}</option>`,
+        `<option value="${esc(x.id)}" ${x.id === p.id ? "selected" : ""}>${esc(projectTitle(x))}</option>`,
     )
     .join("");
   $("#modechip").textContent = directRun
@@ -195,7 +237,13 @@ function render() {
       ? `<div class="busybar" role="status">◌　${esc(busy)} ${batch ? '<button class="subtle" id="pauseBatch">暂停续跑</button>' : ""}</div>`
       : "") +
     (p.note ? `<div class="error" role="alert">${esc(p.note)}</div>` : "") +
-    (tab === "desk" ? desk(p) : tab === "library" ? library(p) : delivery(p));
+    (tab === "desk"
+      ? projectKind(p) === "remix"
+        ? desk(p)
+        : workbench(p, sel, { esc, act })
+      : tab === "library"
+        ? library(p) + extras(p, { esc, act })
+        : delivery(p));
   if (busy) {
     document
       .querySelectorAll(
@@ -207,6 +255,12 @@ function render() {
       .querySelectorAll("button[data-action],button[data-tab],#projects")
       .forEach((b) => (b.disabled = false));
   }
+  if (busy)
+    document
+      .querySelectorAll(
+        "#content input,#content select,#content textarea,#content [data-agent]",
+      )
+      .forEach((el) => (el.disabled = true));
 }
 function desk(p) {
   const n = counts(p),
@@ -266,28 +320,57 @@ function delivery(p) {
     )}</div><form class="fields" id="stats"><div class="pair">${field("impressions", "曝光次数", c.impressions, { type: "number", req: true })}${field("clicks", "点击次数", c.clicks, { type: "number", req: true })}</div><div class="pair">${field("spend", "实际花费（元）", c.spend, { type: "number", req: true })}${field("conversions", "转化次数", c.conversions, { type: "number", req: true })}</div><div><button class="btn light sm">保存并计算</button></div></form></section></div>`;
 }
 function openBrief(fresh = false) {
-  const p = current(),
-    b = fresh
-      ? {
-          brand: "",
-          product: "",
-          audience: "",
-          promise: "",
-          cta: "了解更多",
-          ratio: "9:16",
+  const origin = current();
+  openProjectEditor({
+    p: origin,
+    fresh,
+    dialog,
+    esc,
+    field,
+    select,
+    commit: async (out, creating, changed) => {
+      const prev = store.current,
+        history = creating ? null : { ...origin };
+      const p = creating
+        ? newLive(out.brief, out.reference, out.mediaType)
+        : origin;
+      Object.assign(p, out);
+      if (changed) {
+        p.analysis = null;
+        p.shots = [];
+        delete p.master;
+        delete p.qc;
+        p.inputs = {};
+        p.note = "";
+      }
+      try {
+        localStorage.setItem(key, JSON.stringify(store));
+      } catch {
+        if (creating) {
+          store.projects = store.projects.filter((x) => x !== p);
+          store.current = prev;
+        } else {
+          Object.keys(p).forEach((k) => delete p[k]);
+          Object.assign(p, history);
         }
-      : p.brief;
-  dialog(
-    fresh ? "新建广告项目" : "编辑项目简报",
-    `<form id="briefForm" class="fields" data-fresh="${fresh}"><p>填写目标产品，再提供有权使用的参考素材。${!fresh && isDemo() ? "修改示例简报将另存为生产项目。" : ""}</p><div class="pair">${field("brand", "品牌名", b.brand, { req: true, max: 100 })}${field("product", "产品名称", b.product, { req: true, max: 180 })}</div>${field("audience", "目标人群", b.audience, { req: true, max: 180 })}${field("promise", "核心卖点", b.promise, { req: true, area: true, max: 380 })}<div class="pair">${field("cta", "行动号召", b.cta, { req: true, max: 100 })}${select("ratio", "画幅比例", b.ratio, ["9:16", "16:9", "1:1"])}</div>${select("mediaType", "参考素材类型", fresh ? "图片" : p.mediaType === "video" ? "视频" : "图片", ["图片", "视频"])}${field("reference", "参考素材 HTTPS 直链", !fresh && !p.reference.startsWith("data:") ? p.reference : "", { type: "url", max: 8500, placeholder: "https://…/reference.mp4" })}<label>或上传参考图（最多 1 MB）<input type="file" name="picture" accept="image/jpeg,image/png,image/webp"></label><small class="help">云端批处理使用公开 HTTPS 直链；本机执行也支持上传图片。</small><div class="formerror" role="alert"></div><div><button class="btn black sm">${fresh ? "创建项目" : "保存简报"}</button></div></form>`,
-  );
+        throw Error("存储空间不足，项目未保存。");
+      }
+    },
+    onDone: () => {
+      step = sel = 0;
+      tab = "desk";
+      close();
+      render();
+      tell("任务已保存");
+    },
+  });
 }
 function editShot() {
   const s = current().shots[sel];
   if (!s) return;
   dialog(
     "编辑镜头 " + s.id,
-    `<form id="shotForm" class="fields">${field("title", "镜头名称", s.title, { req: true, max: 80 })}${field("visual", "画面描述 / 文生图提示词", s.visual, { area: true, req: true })}${field("voice", "口播文案", s.voice, { area: true, req: true })}${field("motion", "运镜 / 图生视频提示词", s.motion, { area: true, req: true })}<p>${isDemo() ? "示例素材固定；改动的脚本会随投放包导出。" : "修改画面或运镜后，受影响的下游素材将标为待重新生成。"}</p><div class="formerror"></div><div><button class="btn purple sm">保存镜头</button></div></form>`,
+    `<form id="shotForm" class="fields">${field("title", "镜头名称", s.title, { req: true, max: 80 })}${field("visual", "画面描述 / 文生图提示词", s.visual, { area: true, req: projectKind(current()) !== "manual" })}${field("voice", "口播文案", s.voice, { area: true, req: projectKind(current()) !== "manual" })}${field("motion", "运镜 / 图生视频提示词", s.motion, { area: true, req: projectKind(current()) !== "manual" })}${select("effectLabel", "剪辑效果", effects[fx(s.effect)], Object.values(effects))}<p>${isDemo() ? "示例素材固定；改动的脚本会随投放包导出。" : "修改画面或运镜后，受影响的下游素材将标为待重新生成。"}</p><div class="formerror"></div><div><button class="btn purple sm">保存镜头</button></div></form>`,
   );
 }
 function playback(full = false, still = false) {
@@ -352,13 +435,6 @@ async function connect() {
      <details><summary>私有部署 / GitHub Codespaces</summary><p>将 ARK_API_KEY 与 STUDIO_ACCESS_TOKEN 配入 ${link("https://github.com/settings/codespaces", "Codespaces Secrets")}；${link(cloud, "打开本仓库私有 Codespace")}，从 Ports 进入 4173。也可在本机运行 Node 服务。</p></details>`,
   );
 }
-const readFileData = (f) =>
-  new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result);
-    r.onerror = reject;
-    r.readAsDataURL(f);
-  });
 function newLive(b, ref, type, campaign) {
   const p = {
     id: crypto.randomUUID(),
@@ -383,60 +459,6 @@ async function submit(ev) {
     d = Object.fromEntries(fd),
     p = current();
   try {
-    if (f.id === "briefForm") {
-      let ref = String(d.reference || "").trim(),
-        type = d.mediaType === "视频" ? "video" : "image";
-      if (d.picture?.size) {
-        if (
-          !["image/jpeg", "image/png", "image/webp"].includes(d.picture.type) ||
-          d.picture.size > 1048576
-        )
-          throw Error("请上传不超过 1 MB 的 JPG、PNG 或 WebP。");
-        ref = await readFileData(d.picture);
-        type = "image";
-      } else if (
-        !ref &&
-        f.dataset.fresh === "false" &&
-        p.reference.startsWith("data:")
-      ) {
-        ref = p.reference;
-        type = "image";
-      } else if (!safemedia(ref))
-        throw Error("请添加 HTTPS 参考素材直链，或上传参考图。");
-      const b = Object.fromEntries(
-        ["brand", "product", "audience", "promise", "cta", "ratio"].map((k) => [
-          k,
-          String(d[k]).trim(),
-        ]),
-      );
-      if (Object.values(b).some((v) => !v)) throw Error("请完整填写项目简报。");
-      if (f.dataset.fresh === "true" || isDemo()) newLive(b, ref, type);
-      else {
-        const changed =
-          JSON.stringify(b) !== JSON.stringify(p.brief) ||
-          p.reference !== ref ||
-          p.mediaType !== type;
-        if (changed) {
-          if (
-            p.analysis &&
-            !confirm("更新简报会清空旧拆解、分镜与生成素材，继续吗？")
-          )
-            return;
-          Object.assign(p, {
-            brief: b,
-            reference: ref,
-            mediaType: type,
-            analysis: null,
-            shots: [],
-            note: "",
-          });
-        }
-      }
-      sel = step = 0;
-      tab = "desk";
-      close();
-      tell("项目简报已保存");
-    }
     if (f.id === "shotForm") {
       const s = p.shots[sel],
         img = s.visual !== d.visual,
@@ -447,7 +469,14 @@ async function submit(ev) {
         delete s.task;
         delete s.status;
       }
+      d.effect =
+        Object.keys(effects).find((k) => effects[k] === d.effectLabel) || "cut";
+      delete d.effectLabel;
       Object.assign(s, d);
+      if (!isDemo()) {
+        delete p.master;
+        delete p.qc;
+      }
       close();
       tell("镜头已保存");
     }
@@ -515,67 +544,85 @@ async function submit(ev) {
     }
     if (f.id === "importForm") {
       const file = d.file;
-      if (!file || file.size > 3500000)
-        throw Error("请选择 3 MB 以内的任务或结果 JSON。");
-      const j = JSON.parse(await file.text()),
-        b = j.brief;
-      if (
-        !b ||
-        !["brand", "product", "audience", "promise", "cta", "ratio"].every(
-          (k) =>
-            typeof b[k] === "string" && b[k].length > 0 && b[k].length < 2000,
-        )
-      )
-        throw Error("文件不含有效的 Framefield 简报。");
-      if (!["9:16", "16:9", "1:1"].includes(b.ratio)) throw Error("无效画幅。");
-      const ref =
-        safemedia(j.reference) ||
-        (/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(
-          j.reference || "",
-        )
-          ? j.reference
-          : "");
-      if (!ref && !j.shots?.length) throw Error("任务单缺少参考素材。");
-      const imported = Array.isArray(j.shots)
-        ? j.shots.slice(0, 3).map((x, i) => {
-            if (
-              !["title", "visual", "voice", "motion"].every(
-                (k) => typeof x[k] === "string",
-              )
-            )
-              throw Error("分镜数据不完整。");
-            return {
-              id: "S0" + (i + 1),
-              ...Object.fromEntries(
-                ["title", "visual", "voice", "motion"].map((k) => [
-                  k,
-                  x[k].slice(0, 2000),
-                ]),
-              ),
-              image: safemedia(x.image),
-              video: safemedia(x.video),
-              task: /^[\w-]{1,180}$/.test(x.task || "") ? x.task : undefined,
-              status: String(x.status || ""),
-            };
-          })
-        : [];
-      const q = newLive(b, ref, j.mediaType === "video" ? "video" : "image");
-      if (j.campaign) {
-        for (const k of Object.keys(campaignDefaults)) {
-          if (typeof j.campaign[k] === typeof campaignDefaults[k])
-            q.campaign[k] = j.campaign[k];
-        }
+      if (!file || file.size > 116 * 1048576)
+        throw Error("请选择 116 MB 以内的 Framefield JSON。");
+      const j = JSON.parse(await file.text());
+      if (!j?.brief || typeof j.brief !== "object")
+        throw Error("缺少项目简报。");
+      const t = projectKind(j),
+        ref =
+          safemedia(j.reference) ||
+          (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(
+            j.reference || "",
+          )
+            ? j.reference
+            : "");
+      const raw = Array.isArray(j.shots) ? j.shots.slice(0, 3) : [];
+      const shots = raw.map((s, i) => {
+        if (!s || typeof s !== "object") throw Error("分镜格式无效。");
+        return {
+          id: "S0" + (i + 1),
+          ...Object.fromEntries(
+            ["title", "voice", "visual", "motion"].map((k) => [
+              k,
+              String(s[k] || "").slice(0, 1800),
+            ]),
+          ),
+          effect: fx(s.effect),
+          image: safemedia(s.image),
+          video: safemedia(s.video),
+          task: /^[\w-]{1,180}$/.test(s.task || "") ? s.task : undefined,
+          status: String(s.status || "").slice(0, 40),
+        };
+      });
+      const at = await unpackAttachments(j.attachments || []);
+      const old = store.current;
+      let q;
+      try {
+        const primary =
+          at[(j.attachments || []).findIndex((a) => a.id === j.primaryId)];
+        const cfg = {
+          taskType: t,
+          agent: Object.hasOwn(agents, j.agent) ? j.agent : "script",
+          idea: String(j.idea || "").slice(0, 2400),
+          name: String(j.name || "").slice(0, 90),
+          reference: ref,
+          mediaType: j.mediaType === "video" ? "video" : "image",
+          attachments: at,
+          primaryId: primary?.id || "",
+          brief: cleanBrief(j.brief),
+        };
+        if (!shots.length) minimum(cfg);
+        q = newLive(cfg.brief, ref, cfg.mediaType);
+        Object.assign(q, cfg, {
+          shots,
+          inputs: Object.fromEntries(
+            Object.keys(agents).map((k) => [
+              k,
+              String(j.inputs?.[k] || "").slice(0, 4000),
+            ]),
+          ),
+        });
+        if (j.analysis?.hook)
+          q.analysis = Object.fromEntries(
+            ["hook", "structure", "visual", "transfer"].map((k) => [
+              k,
+              String(j.analysis[k] || "").slice(0, 2500),
+            ]),
+          );
+        if (j.campaign)
+          for (const k of Object.keys(campaignDefaults))
+            if (typeof j.campaign[k] === typeof campaignDefaults[k])
+              q.campaign[k] = j.campaign[k];
+        localStorage.setItem(key, JSON.stringify(store));
+      } catch (e) {
+        if (q) store.projects = store.projects.filter((x) => x !== q);
+        store.current = old;
+        await Promise.allSettled(at.map((a) => dropBlob(a.id)));
+        throw e;
       }
-      q.shots = imported;
-      if (j.analysis?.hook)
-        q.analysis = Object.fromEntries(
-          ["hook", "structure", "visual", "transfer"].map((k) => [
-            k,
-            String(j.analysis[k] || "").slice(0, 2500),
-          ]),
-        );
-      sel = step = 0;
-      tab = q.shots.length ? "library" : "desk";
+      step = sel = 0;
+      tab = "desk";
       close();
       tell("已导入为独立项目");
     }
@@ -605,16 +652,24 @@ async function invoke(kind, body) {
   return d;
 }
 async function runAll() {
-  if (!directRun && (!health?.configured || !access)) return connect();
   let p = current();
-  if (!isDemo() && p.shots.length === 3 && p.shots.every((s) => s.video)) {
+  if (p.master) return handleExtra("master-play");
+  if (projectKind(p) === "manual") return tell("请选择一个 Agent 工位");
+  const generated = p.shots.length === 3 && p.shots.every((s) => s.video);
+  if (!generated || isDemo()) {
+    if (!directRun && (!health?.configured || !access)) return connect();
+  }
+  if (!isDemo() && projectKind(p) !== "idea" && generated) {
     tab = "delivery";
     render();
     return tell("三个镜头均已完成，可直接导出投放包");
   }
   if (
     !confirm(
-      "按当前简报运行未完成节点？完整项目最多调用 1 次参考拆解、1 次分镜、3 次文生图和 3 次 5 秒视频，按方舟账户计费。请保持页面打开；可暂停，或凭已保存的任务号续跑。",
+      (projectKind(p) === "idea"
+        ? "从创意自动制作：1 次脚本与分镜、最多 3 张图、3 段视频，最后在浏览器烘焙特效、字幕与成片。"
+        : "按参考素材制作：最多 1 次拆解、1 次分镜、3 张图、3 段视频。") +
+        "只运行未完成步骤，模型按方舟用量计费。请保持页面可见，可暂停续跑。",
     )
   )
     return;
@@ -629,6 +684,19 @@ async function runAll() {
   try {
     await produce(p, {
       invoke,
+      referenceInput,
+      finalize: async (proj) => {
+        await makeMaster(proj, {
+          progress: (msg) => {
+            busy = msg;
+            render();
+          },
+          cancelled: () => pauseBatch,
+        });
+        save();
+        await quality(proj);
+        save();
+      },
       paused: () => pauseBatch,
       checkpoint: (st, i, msg) => {
         step = st;
@@ -639,7 +707,7 @@ async function runAll() {
       },
     });
     tab = "library";
-    tell("整案制作完成，三个镜头已归档");
+    tell(p.master ? "成片和质检报告已保存" : "整案制作完成，三个镜头已归档");
   } catch (e) {
     p.note = e.message;
   } finally {
@@ -683,6 +751,9 @@ async function runNode(status = false) {
   busy = status ? "正在查询任务…" : "正在运行 " + nodeNames[step] + "…";
   render();
   try {
+    if (kind === "analyze")
+      Object.assign(body, await referenceInput(p), { notes: textNotes(p) });
+    if (kind === "script") body.notes = textNotes(p);
     const d = await invoke(kind, body);
     if (kind === "analyze") {
       p.analysis = d;
@@ -717,9 +788,18 @@ async function runNode(status = false) {
 }
 async function copyJob() {
   const p = current();
-  if (!p.reference?.startsWith("https://"))
-    return tell("云任务需要 HTTPS 参考素材直链");
-  const v = JSON.stringify(bundle(p));
+  if (projectKind(p) === "manual")
+    return tell("手动任务请在工位运行；下载任务单可迁移项目。");
+  if (projectKind(p) === "remix" && !p.reference?.startsWith("https://"))
+    return tell("云端复刻需要 HTTPS 参考链接；本机附件可直接在网页运行。");
+  const v = JSON.stringify({
+    ...bundle(p),
+    attachments: [],
+    notes: textNotes(p),
+    idea: projectKind(p) === "idea" ? direction(p) : "",
+  });
+  if (v.length > 60000)
+    return tell("任务超出云端输入长度，请下载任务单后本地运行。");
   try {
     await navigator.clipboard.writeText(v);
     tell("任务 JSON 已复制");
@@ -770,7 +850,12 @@ async function exportPack() {
   try {
     const c = p.campaign,
       manifest = {
-        version: 1,
+        version: 2,
+        taskType: projectKind(p),
+        name: projectTitle(p),
+        idea: p.idea || "",
+        qc: p.qc || null,
+        attachments: [],
         mode: p.mode,
         brief: p.brief,
         analysis: p.analysis,
@@ -874,6 +959,35 @@ async function exportPack() {
         });
       }
     }
+    for (const [i, a] of (p.attachments || []).entries()) {
+      const safe = String(a.name).replace(/[\\/\u0000-\u001f]/g, "_");
+      const path = "attachments/" + (i + 1) + "-" + safe;
+      try {
+        e.push([
+          path,
+          new Uint8Array(await (await getBlob(a.id)).arrayBuffer()),
+        ]);
+        manifest.attachments.push({ name: a.name, file: path });
+      } catch {
+        manifest.attachments.push({
+          name: a.name,
+          file: null,
+          reason: "本地附件缺失",
+        });
+      }
+    }
+    if (p.master) {
+      const m = p.master;
+      const file = "media/" + m.name;
+      e.push([file, new Uint8Array(await (await getBlob(m.id)).arrayBuffer())]);
+      manifest.master = {
+        file,
+        seconds: m.seconds,
+        width: m.width,
+        height: m.height,
+      };
+    }
+    if (p.qc) e.push(["quality-report.json", JSON.stringify(p.qc, null, 2)]);
     e.push(
       ["manifest.json", JSON.stringify(manifest, null, 2)],
       [
@@ -888,7 +1002,9 @@ async function exportPack() {
     filedl(
       zip(e),
       "Framefield-" +
-        p.brief.product.replace(/[^\p{L}\p{N}_-]/gu, "").slice(0, 40) +
+        projectTitle(p)
+          .replace(/[^\p{L}\p{N}_-]/gu, "")
+          .slice(0, 40) +
         "-投放包.zip",
     );
     tell("投放包已导出");
@@ -899,6 +1015,110 @@ async function exportPack() {
     render();
   }
 }
+let objectPreview = "";
+async function handleExtra(action, b) {
+  const p = current();
+  if (action === "attachment") {
+    const a = p.attachments[+b.dataset.file];
+    filedl(await getBlob(a.id), a.name);
+    return;
+  }
+  if (action === "master-play" || action === "master-save") {
+    const m = p.master;
+    if (!m) throw Error("尚无剪辑成片。");
+    const blob = await getBlob(m.id);
+    if (action === "master-save") {
+      filedl(blob, m.name);
+      return;
+    }
+    if (objectPreview) URL.revokeObjectURL(objectPreview);
+    objectPreview = URL.createObjectURL(blob);
+    dialog(
+      "项目成片",
+      `<video controls autoplay playsinline src="${esc(objectPreview)}"></video><p>${esc(projectTitle(p))} · ${m.width}×${m.height}</p>`,
+    );
+    return;
+  }
+  if (action === "agent-run") {
+    p.note = "";
+    try {
+      const message = await callAgent(p, sel, {
+        invoke,
+        authorize: async (op, replace) => {
+          if (!directRun && (!health?.configured || !access)) {
+            await connect();
+            return false;
+          }
+          if (
+            op !== "status" &&
+            !confirm(
+              (replace ? "将替换当前结果及其下游素材。" : "") +
+                "运行 " +
+                agents[p.agent || "script"][0] +
+                " 将调用你的方舟账户，继续吗？",
+            )
+          )
+            return false;
+          busy = "正在运行 " + agents[p.agent || "script"][0];
+          render();
+          return true;
+        },
+        progress: (m) => {
+          busy = m;
+          render();
+        },
+        cancelled: () => false,
+      });
+      if (message) tell(message);
+    } catch (e) {
+      p.note = e.message;
+    } finally {
+      busy = "";
+      save();
+      render();
+    }
+    return;
+  }
+}
+function workInput(e) {
+  const p = current(),
+    id = e.target.id;
+  if (busy) return;
+  if (id === "agentText") {
+    (p.inputs ??= {})[p.agent || "script"] = e.target.value;
+    save();
+  } else if (id === "agentShot") {
+    sel = +e.target.value;
+    render();
+  } else if (
+    ["startFrame", "frameUrl", "editSource", "editEffect"].includes(id)
+  ) {
+    p[
+      {
+        startFrame: "frameFile",
+        frameUrl: "frameUrl",
+        editSource: "editSource",
+        editEffect: "editEffect",
+      }[id]
+    ] = e.target.value;
+    if (id.startsWith("edit")) {
+      delete p.master;
+      delete p.qc;
+    }
+    save();
+  }
+}
+document.addEventListener("input", (e) => {
+  if (["agentText", "frameUrl"].includes(e.target.id)) workInput(e);
+});
+document.addEventListener("change", (e) => {
+  if (
+    ["agentShot", "startFrame", "editSource", "editEffect"].includes(
+      e.target.id,
+    )
+  )
+    workInput(e);
+});
 document.addEventListener("submit", submit);
 $("#projects").onchange = (e) => {
   if (busy) return;
@@ -914,9 +1134,17 @@ document.addEventListener("click", async (ev) => {
     return;
   }
   const b = ev.target.closest(
-    "button[data-action],button[data-tab],button[data-step],button[data-shot]",
+    "button[data-action],button[data-tab],button[data-step],button[data-shot],button[data-agent]",
   );
   if (!b || busy) return;
+  if (b.dataset.agent) {
+    if (Object.hasOwn(agents, b.dataset.agent)) {
+      current().agent = b.dataset.agent;
+      save();
+      render();
+    }
+    return;
+  }
   if (b.dataset.tab) {
     tab = b.dataset.tab;
     render();
@@ -934,7 +1162,30 @@ document.addEventListener("click", async (ev) => {
   }
   if (b.dataset.index !== undefined) sel = +b.dataset.index;
   const a = b.dataset.action;
-  if (a === "new" || a === "brief") openBrief(a === "new");
+  if (a === "addshot") {
+    const p = current();
+    if (projectKind(p) !== "manual" || p.shots.length >= 3) return;
+    sel = p.shots.length;
+    p.shots.push({
+      id: "S0" + (sel + 1),
+      title: "镜头 " + (sel + 1),
+      visual: "",
+      motion: "",
+      voice: "",
+      effect: "cut",
+    });
+    delete p.qc;
+    save();
+    render();
+    return;
+  }
+  if (["attachment", "master-play", "master-save", "agent-run"].includes(a)) {
+    try {
+      await handleExtra(a, b);
+    } catch (e) {
+      tell(e.message);
+    }
+  } else if (a === "new" || a === "brief") openBrief(a === "new");
   else if (a === "editshot") editShot();
   else if (a === "play" || a === "clip" || a === "still")
     playback(a === "play", a === "still");
@@ -956,12 +1207,22 @@ document.addEventListener("click", async (ev) => {
   } else if (a === "export") await exportPack();
   else if (a === "copyjob") await copyJob();
   else if (a === "downloadjob") {
-    filedl(
-      new Blob([JSON.stringify(bundle(current()), null, 2)], {
-        type: "application/json",
-      }),
-      "framefield-brief.json",
-    );
+    try {
+      const p = current(),
+        portable = await hydrateTask({
+          ...bundle(p),
+          analysis: p.analysis,
+          shots: p.shots,
+        });
+      filedl(
+        new Blob([JSON.stringify(portable)], {
+          type: "application/json",
+        }),
+        "framefield-brief.json",
+      );
+    } catch (e) {
+      tell(e.message);
+    }
   } else if (a === "import")
     dialog(
       "导入项目",
@@ -980,3 +1241,4 @@ if (!location.hostname.endsWith(".github.io"))
     })
     .catch(() => {});
 if (new URLSearchParams(location.search).get("setup") === "cloud") connect();
+else if (new URLSearchParams(location.search).has("new")) openBrief(true);

@@ -2,6 +2,7 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createArk, brief, models } from "../lib/ark.mjs";
 import { assemble } from "../lib/assemble.mjs";
+import { kind, direction, textNotes } from "../docs/assets/projects.js";
 const input = JSON.parse(
     process.env.BRIEF_JSON ||
       (await readFile(process.argv[2] || "brief.json", "utf8")),
@@ -11,10 +12,23 @@ const input = JSON.parse(
 if (!process.env.ARK_API_KEY)
   throw Error("请先配置仓库 Secret ARK_API_KEY 或本地环境变量。");
 const b = brief(input.brief);
+const taskType = kind(input);
+if (taskType === "manual")
+  throw Error("手动项目请在中台选择 Agent 并单步运行。");
+const idea = direction(input),
+  notes = String(input.notes || textNotes(input)).slice(0, 8000);
+if (taskType === "idea" && !idea) throw Error("Idea 项目需要创作想法。");
+if (taskType === "remix" && !input.reference)
+  throw Error(
+    "云端复刻需要提供 HTTPS 参考素材链接。使用本机上传参考时，请在网页运行或补上链接。",
+  );
 await mkdir(out, { recursive: true });
 const log = {
   version: 1,
   mode: "live",
+  taskType,
+  name: input.name,
+  idea: input.idea,
   brief: b,
   reference: input.reference,
   mediaType: input.mediaType,
@@ -31,13 +45,17 @@ async function download(url, name) {
   return name;
 }
 try {
-  log.analysis = await run("analyze", {
-    brief: b,
-    reference: input.reference,
-    mediaType: input.mediaType,
-  });
+  if (taskType === "remix")
+    log.analysis = await run("analyze", {
+      brief: b,
+      reference: input.reference,
+      mediaType: input.mediaType,
+      notes,
+    });
   await save();
-  log.shots = (await run("script", { brief: b, analysis: log.analysis })).shots;
+  log.shots = (
+    await run("script", { brief: b, analysis: log.analysis, idea, notes })
+  ).shots;
   await save();
   for (const s of log.shots) {
     console.log("正在制作 " + s.id);

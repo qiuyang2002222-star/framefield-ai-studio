@@ -13,7 +13,7 @@ const token =
   ark = createArk();
 if (process.env.ARK_API_KEY && !process.env.STUDIO_ACCESS_TOKEN)
   console.log("本次工作台口令（仅在私有终端使用）：" + token);
-const kinds = ["analyze", "script", "image", "video", "status"];
+const kinds = ["analyze", "script", "prompt", "image", "video", "status"];
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",

@@ -1,3 +1,4 @@
+import { kind, direction, textNotes } from "./projects.js";
 // Persist each accepted task ID before polling. Resume consumes existing outputs.
 export async function produce(
   project,
@@ -7,27 +8,38 @@ export async function produce(
     paused = () => false,
     wait = (ms) => new Promise((r) => setTimeout(r, ms)),
     maxPolls = 70,
+    referenceInput = async (p) => ({
+      reference: p.reference,
+      mediaType: p.mediaType,
+    }),
+    finalize,
   },
 ) {
   const p = project;
+  if (kind(p) === "manual") throw Error("手动工位请单独运行选中的 Agent。");
   const tick = (step, i, msg) => {
     checkpoint(step, i, msg);
     if (paused())
       throw Error("流程已暂停。已保存产物和任务号；再次整案生成可继续。");
   };
-  if (!p.analysis) {
+  if (kind(p) === "remix" && !p.analysis) {
     tick(0, 0, "正在拆解参考广告");
     p.analysis = await invoke("analyze", {
       brief: p.brief,
-      reference: p.reference,
-      mediaType: p.mediaType,
+      ...(await referenceInput(p)),
+      notes: textNotes(p),
     });
     tick(0, 0, "参考拆解已保存");
   }
   if (!p.shots.length) {
     tick(1, 0, "正在生成三镜头脚本");
     p.shots = (
-      await invoke("script", { brief: p.brief, analysis: p.analysis })
+      await invoke("script", {
+        brief: p.brief,
+        analysis: p.analysis,
+        idea: kind(p) === "idea" ? direction(p) : "",
+        notes: textNotes(p),
+      })
     ).shots;
     tick(1, 0, "分镜已保存");
   }
@@ -86,6 +98,11 @@ export async function produce(
       await wait(10000);
     }
     if (!complete) throw Error("已到本轮等待上限，任务号已保存，可稍后续跑。");
+  }
+  if (kind(p) === "idea" && finalize && !p.master) {
+    tick(4, 0, "正在剪辑、合成字幕与特效");
+    await finalize(p);
+    tick(4, 0, "成片已保存");
   }
   return p;
 }

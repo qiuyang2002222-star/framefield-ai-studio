@@ -26,12 +26,18 @@ node --env-file=.env server.mjs
 
 打开 [本机工作台](http://localhost:4173/studio/)，在「模型与运行」输入工作台口令。缺少方舟 Key 时仍可浏览完整演示。未指定工作台口令时，服务只会在私有服务器终端打印本次随机口令。自部署时使用 HTTPS 和受保护的服务器日志，不对外公开口令。独立运行可将 HOST 设为 127.0.0.1。
 
-1. 新建项目，填写人群、卖点、CTA、画幅，提供有权使用的参考图/视频 HTTPS 直链。逐节点工作台也支持不超过 1 MB 的图片上传。
+1. [新建任务](https://qiuyang2002222-star.github.io/framefield-ai-studio/studio/?new=1)时先选类型。**爆款素材复刻**只需一份参考图、视频或 HTTPS 链接；**Idea 模式**只需一句想法，也可用 TXT / MD 提供；**手动生成中台**选一个起始 Agent 即可创建空项目。项目名、品牌、产品、人群、卖点、CTA 和画幅均可不填，名称会自动生成。
 2. 运行参考拆解、生成三镜头脚本，逐镜编辑画面、口播和运动。
 3. 选择镜头，生成关键帧，再提交 5 秒图生视频。任务 ID 随项目保存。刷新任务状态，成功后及时下载；供应商签名 URL 会过期。
 4. 在投放页填写渠道、预算、实验版本、落地页与 UTM。保存后导出 ZIP。实际投放由运营人员在广告平台审核、上传和发布。手动回填曝光、点击、花费、转化后计算 CTR/CPC/CPA。A/B 为两份文案方向，不自动拆分预算。
 
 ### GitHub 云运行
+
+**Idea 工作流：** 跳过参考拆解，由 LLM 将想法写成脚本和三个含画面、运镜、口播、特效的分镜，依次生成关键帧与片段；浏览器自动裁切、硬切 / 淡入淡出 / 推近、叠加字幕和混合源音轨，生成本地 MP4 或 WebM，并读取成片做技术质检。桌面 Chrome / Edge 可用，合成期间保持标签页可见。没有编码器时保留上游结果，可用 FFmpeg 批处理合片。
+
+**手动工位：** 脚本、提示词、文生图、图生视频独立调用模型；剪辑和质检在本地执行，无需 Key。剪辑可只用上传的视频，按顺序每段最多取 5 秒；上传的首帧可直接供图生视频使用。质检报告包括脚本完整性、片段可读性、成片画幅和实测时长，不代表广告平台审核。
+
+**附件：** 支持多选与拖放 JPG / PNG / WebP、MP4 / MOV / WebM、TXT / MD 和 PDF。每项目最多 8 个，单个 32 MB，合计 80 MB。原件存于当前浏览器 IndexedDB，文本按文件提取前 4,000 字；PDF 供留档。复刻使用本地视频时取前中后三帧做视觉分析，不分析音频；公网视频链接通过视频接口发送。浏览器实际支持的编解码格式决定能否读取某个视频。包含附件的任务 JSON 可在设备间导入；投放 ZIP 会收录可用原件、镜头、成片和质检报告。复制至云运行的任务单不含本地文件，云端复刻使用 HTTPS 参考链接。
 
 - **逐节点：**在 [Codespaces Secrets](https://github.com/settings/codespaces) 添加 `ARK_API_KEY` 和 `STUDIO_ACCESS_TOKEN`，授权此仓库；[创建私有 Codespace](https://codespaces.new/qiuyang2002222-star/framefield-ai-studio?quickstart=1)，打开私有 4173 端口。已有 Codespace 需停止再启动以载入新增密钥。用完停止，避免额外资源消耗。
 - **批处理：**在 [Actions Secrets](https://github.com/qiuyang2002222-star/framefield-ai-studio/settings/secrets/actions) 添加 `ARK_API_KEY`。打开工作台「模型与运行」，复制任务 JSON，随后从 [仓库 Actions](https://github.com/qiuyang2002222-star/framefield-ai-studio/actions) 的 Framefield creative production → Run workflow 粘贴。若未看到工作流，在同一设置窗点击「安装工作流」，GitHub 会预填文件，提交即可。模板是 [creative-run.yml](docs/creative-run.yml)。

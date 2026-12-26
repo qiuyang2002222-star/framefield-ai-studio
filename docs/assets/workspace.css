@@ -1,0 +1,304 @@
+/* Project composer and individual creative workstations */
+[hidden] {
+  display: none !important;
+}
+.composer {
+  padding-top: 8px;
+}
+.composer .help {
+  margin: 4px 0 6px;
+}
+.typegroup {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.typegroup legend {
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 9px;
+}
+.typecards,
+.agentgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.typecards .typecard {
+  display: block;
+  position: relative;
+  cursor: pointer;
+}
+.typecard input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.typecard span,
+.agentcard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  background: #f6f7ef;
+  border: 1px solid #cbd0c0;
+  border-radius: 6px;
+  padding: 12px;
+  color: #35382c;
+}
+.typecard small,
+.agentcard small {
+  font:
+    9px ui-monospace,
+    monospace;
+  letter-spacing: 0.12em;
+  color: #646a58;
+}
+.typecard strong,
+.agentcard strong {
+  font-size: 14px;
+}
+.typecard input:checked + span,
+.agentcard.active {
+  background: #e6daf9;
+  border-color: #987ab6;
+}
+.typecard input:focus-visible + span {
+  outline: 2px solid #7957a2;
+}
+.badge {
+  font:
+    10px ui-monospace,
+    monospace;
+  color: #616754;
+  background: #e9ece2;
+  border-radius: 3px;
+  padding: 2px 5px;
+  font-style: normal;
+}
+.badge.req {
+  color: #634681;
+  background: #efe5fa;
+}
+.composer label > .badge {
+  display: inline-block;
+  width: max-content;
+}
+.composer [data-for] > label,
+.optgroup label,
+.uploadbox label {
+  display: block;
+}
+.composer [data-for] input,
+.composer [data-for] textarea,
+.composer [data-for] select,
+.optgroup input,
+.optgroup textarea,
+.optgroup select {
+  display: block;
+  margin-top: 5px;
+}
+.refbox {
+  display: grid;
+  gap: 4px;
+}
+.refbox > b,
+.projectfiles b {
+  font-size: 13px;
+}
+.uploadbox {
+  padding: 12px;
+  border: 1px dashed #9eab85;
+  background: #f1f4e8;
+  border-radius: 7px;
+}
+.uploadbox.over {
+  outline: 2px solid #829652;
+}
+.uploadbox > label {
+  position: relative;
+  cursor: pointer;
+}
+.uploadbox .fileinput {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.uploadbox > label > span {
+  display: block;
+  margin: 6px 0;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.uploadbox:focus-within {
+  outline: 2px solid #987ab6;
+}
+.filerow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.filerow small,
+.composefoot small {
+  color: #6f7565;
+  font-size: 10px;
+}
+.filerow button {
+  flex: none;
+  text-decoration: underline;
+}
+.optgroup {
+  margin: 0;
+  border-block: 1px solid #d4d7c9;
+  padding: 9px 0;
+}
+.optgroup summary {
+  font-weight: 650;
+}
+.optgroup[open] summary {
+  margin-bottom: 12px;
+}
+.composefoot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.composefoot button {
+  flex: none;
+}
+.modehero,
+.resultcard {
+  background: #f2f3e9;
+  border: 1px solid #c9cebc;
+  border-radius: 7px;
+  padding: 18px;
+  margin-bottom: 14px;
+}
+.modehero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.modehero.idea {
+  background: #ece3f5;
+  border-color: #c3b1d1;
+}
+.modehero h2,
+.resultcard h2 {
+  font-size: 23px;
+  margin: 5px 0 7px;
+}
+.modehero p,
+.resultcard p {
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.modehero .subactions {
+  margin: 0;
+  flex-shrink: 0;
+}
+.ideatrack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ideatrack span {
+  font-size: 11px;
+  border: 1px solid #ccccbf;
+  border-radius: 18px;
+  padding: 5px 10px;
+  background: #fcfcf8;
+}
+.ideatrack span.done {
+  background: #dfedbf;
+}
+.agentgrid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-bottom: 15px;
+}
+.agentcard {
+  text-align: left;
+  cursor: pointer;
+}
+.agentcard:hover {
+  border-color: #8e9c7b;
+}
+.projectfiles,
+.resultcard {
+  margin-top: 16px;
+}
+.panel.projectfiles .inspector {
+  padding-block: 10px;
+}
+.fields.inspector {
+  padding: 17px;
+}
+.fields.inspector .help {
+  margin: 0;
+}
+.projecthead h1 {
+  overflow-wrap: anywhere;
+}
+.modalbody .composer {
+  min-width: 0;
+}
+.modehero .subactions button {
+  white-space: nowrap;
+}
+@media (max-width: 1050px) {
+  .agentgrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .modehero {
+    align-items: start;
+    flex-direction: column;
+  }
+  .typecards {
+    gap: 4px;
+  }
+  .typecard span {
+    padding: 9px 5px;
+  }
+  .typecard strong {
+    font-size: 12px;
+  }
+  .agentcard {
+    padding: 8px;
+  }
+  .agentcard strong {
+    font-size: 12px;
+  }
+  .composefoot {
+    flex-wrap: wrap;
+  }
+  .projectactions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .projectactions select {
+    flex: 1;
+  }
+  .composer .pair {
+    grid-template-columns: 1fr;
+  }
+  .composer .formerror:empty {
+    display: none;
+  }
+}

@@ -12,6 +12,7 @@
     <title>Framefield · 广告复刻与投放中台</title>
     <link rel="stylesheet" href="../assets/base.css" />
     <link rel="stylesheet" href="../assets/studio.css" />
+    <link rel="stylesheet" href="../assets/workspace.css" />
   </head>
   <body>
     <div class="shell">
@@ -57,7 +58,7 @@
               <label class="sr" for="projects">切换项目</label
               ><select id="projects"></select
               ><button class="btn black sm" data-action="new">
-                ＋ 新建项目
+                ＋ 新建任务
               </button>
             </div>
           </div>
@@ -65,12 +66,12 @@
         </div>
         <footer class="studiofoot">
           <span>FF / CREATIVE OPERATIONS</span
-          ><span>本浏览器自动保存 · V1.0</span>
+          ><span>本浏览器自动保存 · V2.0</span>
         </footer>
       </main>
     </div>
     <div id="toast" role="status"></div>
-    <dialog id="modal">
+    <dialog id="modal" aria-labelledby="modalTitle">
       <div class="reelhead">
         <strong id="modalTitle"></strong
         ><button id="closeModal" aria-label="关闭窗口">关闭 ×</button>
