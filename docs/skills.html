@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Framefield · 开源 Skill 与制作交接</title
+  ><link rel="stylesheet" href="assets/base.css" /><style>
+    main {
+      max-width: 850px;
+      margin: 5vh auto;
+      padding: 24px;
+    }
+    article {
+      background: white;
+      padding: 20px;
+      margin: 12px 0;
+      border: 1px solid #dfdfd4;
+      border-radius: 10px;
+    }
+    p {
+      line-height: 1.7;
+    }
+    a {
+      color: #624396;
+    }
+    code {
+      overflow-wrap: anywhere;
+    }
+  </style>
+  <main>
+    <a href="studio/">← 返回工作台</a>
+    <h1>开源 Skill 与制作交接</h1>
+    <p>
+      以下项目公开了可核查的 SKILL.md 和许可。Framefield
+      读取文档化数据字段，提示词与媒体在你选择的本机或方舟语言路由上制作。不会安装第三方代理，也不会调用这些项目推荐的云视频服务。
+    </p>
+    <article>
+      <h2>rea-video · 原片拆解</h2>
+      <p>
+        读取
+        <code>breakdown.json</code>
+        的镜号、起点、时长、已审画面描述和运镜。逐条比对当前原片切点，任何一镜不匹配就停止导入。外部图片路径和执行命令不进入制作队列。
+      </p>
+      <a
+        href="https://github.com/JuneYaooo/rea-video/blob/main/skills/rea-video/SKILL.md"
+        >上游 Skill</a
+      >
+      ·
+      <a
+        href="https://github.com/JuneYaooo/rea-video/blob/main/rea_video/readings.py"
+        >描述字段</a
+      >
+      ·
+      <a href="https://github.com/JuneYaooo/rea-video/blob/main/LICENSE"
+        >Apache-2.0</a
+      >
+    </article>
+    <article>
+      <h2>capsule-cinema · 分镜制作包</h2>
+      <p>
+        支持其故事板的场景、旁白、字幕与时长导入，也可把已确认的本机提示词导出为
+        <code>storyboard.json</code>，含
+        image_prompt、video_prompt、连续性组和画风锚点。这里对接的是故事板数据子集，不代表运行了上游整套渲染流程。
+      </p>
+      <a
+        href="https://github.com/JuneYaooo/capsule-cinema/blob/main/skills/capsule-cinema/SKILL.md"
+        >上游 Skill</a
+      >
+      ·
+      <a
+        href="https://github.com/JuneYaooo/capsule-cinema/blob/main/references/storyboard-schema.md"
+        >字段规范</a
+      >
+      ·
+      <a href="https://github.com/JuneYaooo/capsule-cinema/blob/main/LICENSE"
+        >Apache-2.0</a
+      >
+    </article>
+    <article>
+      <h2>seedance-motion · 动作提示词</h2>
+      <p>
+        可参考它对运动时序、动作连续性和机位的划分。本机采用首帧身份、主体动作、运镜与结束状态组织视频提示词；数值时长由
+        ComfyUI 参数和剪辑单控制，不使用 Seedance 云服务。
+      </p>
+      <a
+        href="https://github.com/Emily2040/seedance-2.0/blob/main/skills/seedance-motion/SKILL.md"
+        >上游 Skill</a
+      >
+      ·
+      <a href="https://github.com/Emily2040/seedance-2.0/blob/main/LICENSE"
+        >MIT</a
+      >
+    </article>
+  </main>
+</html>

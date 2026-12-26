@@ -1,0 +1,164 @@
+{
+  "name": "ZEST · 拆解到制作示例",
+  "brief": {
+    "brand": "ZEST!",
+    "product": "青柚气泡水",
+    "audience": "喜欢清爽口感和新鲜设计的年轻消费者",
+    "promise": "用青柚与气泡的口感表达午后的轻快感",
+    "cta": "尝一口青柚气泡",
+    "ratio": "16:9"
+  },
+  "look": {
+    "subject": "one lime-green sparkling-water can",
+    "style": "pastel lavender commercial studio, soft side light",
+    "seed": 731
+  },
+  "reel": {
+    "version": 1,
+    "detector": "已核对的示例切点",
+    "duration": 15,
+    "speech": "已校对脚本",
+    "rows": [
+      {
+        "id": "R001",
+        "start": 0,
+        "end": 5
+      },
+      {
+        "id": "R002",
+        "start": 5,
+        "end": 10
+      },
+      {
+        "id": "R003",
+        "start": 10,
+        "end": 15
+      }
+    ],
+    "groups": [
+      {
+        "id": "G1",
+        "name": "注意力与展示",
+        "purpose": "先展示主体，再看包装细节",
+        "ids": [
+          "R001",
+          "R002"
+        ]
+      },
+      {
+        "id": "G2",
+        "name": "收尾",
+        "purpose": "定帧并提示行动",
+        "ids": [
+          "R003"
+        ]
+      }
+    ]
+  },
+  "shots": [
+    {
+      "id": "S001",
+      "title": "双罐入场",
+      "visual": "青柚绿与深紫两只 ZEST! 罐体错位悬浮在淡紫背景，椭圆轨迹穿过罐身。",
+      "voice": "给午后，开一罐新鲜。",
+      "motion": "缓慢推进，视线从双罐轮廓落到青柚绿主罐。",
+      "sourceId": "R001",
+      "start": 0,
+      "end": 5,
+      "script": "青柚绿与深紫两只 ZEST! 罐体错位悬浮在淡紫背景，椭圆轨迹穿过罐身。 缓慢推进，视线从双罐轮廓落到青柚绿主罐。",
+      "effect": "cut"
+    },
+    {
+      "id": "S002",
+      "title": "放大青柚",
+      "visual": "青黄背景，近距离展示包装波纹、罐口金属与明亮的 ZEST! 字标。",
+      "voice": "青柚遇上气泡，清爽刚刚好。",
+      "motion": "横向扫过品牌字标与弧线，把包装细节推至画面中心。",
+      "sourceId": "R002",
+      "start": 5,
+      "end": 10,
+      "script": "青黄背景，近距离展示包装波纹、罐口金属与明亮的 ZEST! 字标。 横向扫过品牌字标与弧线，把包装细节推至画面中心。",
+      "effect": "cut"
+    },
+    {
+      "id": "S003",
+      "title": "把轻快带走",
+      "visual": "珊瑚橙背景中的双罐产品定帧，主体留白，准备承载购买按钮。",
+      "voice": "现在，尝一口青柚气泡。",
+      "motion": "从主罐轻轻拉远，在双罐组合上停留收尾。",
+      "sourceId": "R003",
+      "start": 10,
+      "end": 15,
+      "script": "珊瑚橙背景中的双罐产品定帧，主体留白，准备承载购买按钮。 从主罐轻轻拉远，在双罐组合上停留收尾。",
+      "effect": "cut"
+    }
+  ],
+  "post": {
+    "version": 1,
+    "scripts": {},
+    "cards": {
+      "R001": {
+        "sourceId": "R001",
+        "basis": "{\"id\":\"R001\",\"start\":0,\"end\":5,\"duration\":5,\"title\":\"双罐入场\",\"script\":\"青柚绿与深紫两只 ZEST! 罐体错位悬浮在淡紫背景，椭圆轨迹穿过罐身。 缓慢推进，视线从双罐轮廓落到青柚绿主罐。\",\"caption\":\"给午后，开一罐新鲜。\",\"evidence\":null,\"section\":\"注意力与展示：先展示主体，再看包装细节\",\"previous\":\"\",\"next\":\"青黄背景，近距离展示包装波纹、罐口金属与明亮的 ZEST! 字标。 横向扫过品牌字标与弧线，把包装细节推至画面中心。\",\"subject\":\"one lime-green sparkling-water can\",\"style\":\"pastel lavender commercial studio, soft side light\",\"ratio\":\"16:9\",\"seed\":731,\"anchor\":true,\"referenceId\":\"\",\"brand\":\"ZEST!\"}",
+        "model": "local-director",
+        "image": "Two ZEST sparkling-water cans, positioned side by side, with the green can slightly offset from the blue one, floating in a lavender background, Still camera angle, medium shot, with soft side light, Soft lavender lighting, with a slight highlight on the cans",
+        "imageNegative": "unintended extra objects, inconsistent product shape, distorted proportions, illegible overlays, watermark",
+        "video": "Starting frame: Two ZEST sparkling-water cans, positioned side by side, with the green can slightly offset from the blue one, floating in a lavender background. The cans slowly move towards the viewer, with the green can taking precedence. Locked camera, following the cans as they move towards the viewer. End on The cans are positioned side by side, with the green can slightly offset from the blue one, and the viewer is in the center of the frame.",
+        "videoNegative": "identity drift, flicker, shape morphing, camera jitter, unintended cuts, changing colors, watermark",
+        "cutNote": "按镜尾动作「缓慢推进，视线从双罐轮廓落到青柚绿主罐」选出点。 接下镜「青黄背景，近距离展示包装波纹、罐口金属与明亮的 ZEST! 字标。 横向扫过品牌字标与弧线，把包装细节推至画面中心。」。"
+      },
+      "R002": {
+        "sourceId": "R002",
+        "basis": "{\"id\":\"R002\",\"start\":5,\"end\":10,\"duration\":5,\"title\":\"放大青柚\",\"script\":\"青黄背景，近距离展示包装波纹、罐口金属与明亮的 ZEST! 字标。 横向扫过品牌字标与弧线，把包装细节推至画面中心。\",\"caption\":\"青柚遇上气泡，清爽刚刚好。\",\"evidence\":null,\"section\":\"注意力与展示：先展示主体，再看包装细节\",\"previous\":\"青柚绿与深紫两只 ZEST! 罐体错位悬浮在淡紫背景，椭圆轨迹穿过罐身。 缓慢推进，视线从双罐轮廓落到青柚绿主罐。\",\"next\":\"珊瑚橙背景中的双罐产品定帧，主体留白，准备承载购买按钮。 从主罐轻轻拉远，在双罐组合上停留收尾。\",\"subject\":\"one lime-green sparkling-water can\",\"style\":\"pastel lavender commercial studio, soft side light\",\"ratio\":\"16:9\",\"seed\":731,\"anchor\":true,\"referenceId\":\"\",\"brand\":\"ZEST!\"}",
+        "model": "local-director",
+        "image": "Close-up of a lime-green sparkling-water can on a light lavender background, with a bright ZEST logo, Still camera angle with a wide shot, focusing on the can, Soft side light, creating a pastel lavender color",
+        "imageNegative": "unintended extra objects, inconsistent product shape, distorted proportions, illegible overlays, watermark",
+        "video": "Starting frame: Close-up of a lime-green sparkling-water can on a light lavender background, with a bright ZEST logo. The subject remains stationary. Locked camera, focusing on the can. End on The can is displayed on a light lavender background, with the ZEST logo prominently visible.",
+        "videoNegative": "identity drift, flicker, shape morphing, camera jitter, unintended cuts, changing colors, watermark",
+        "cutNote": "按镜尾动作「横向扫过品牌字标与弧线，把包装细节推至画面中心」选出点。 接下镜「珊瑚橙背景中的双罐产品定帧，主体留白，准备承载购买按钮。 从主罐轻轻拉远，在双罐组合上停留收尾。」。"
+      },
+      "R003": {
+        "sourceId": "R003",
+        "basis": "{\"id\":\"R003\",\"start\":10,\"end\":15,\"duration\":5,\"title\":\"把轻快带走\",\"script\":\"珊瑚橙背景中的双罐产品定帧，主体留白，准备承载购买按钮。 从主罐轻轻拉远，在双罐组合上停留收尾。\",\"caption\":\"现在，尝一口青柚气泡。\",\"evidence\":null,\"section\":\"收尾：定帧并提示行动\",\"previous\":\"青黄背景，近距离展示包装波纹、罐口金属与明亮的 ZEST! 字标。 横向扫过品牌字标与弧线，把包装细节推至画面中心。\",\"next\":\"\",\"subject\":\"one lime-green sparkling-water can\",\"style\":\"pastel lavender commercial studio, soft side light\",\"ratio\":\"16:9\",\"seed\":731,\"anchor\":true,\"referenceId\":\"\",\"brand\":\"ZEST!\"}",
+        "model": "local-director",
+        "image": "A single lime-green sparkling water can in the foreground, with a background of a coral orange, Still camera angle, medium shot, Soft side light, pastel lavender color",
+        "imageNegative": "unintended extra objects, inconsistent product shape, distorted proportions, illegible overlays, watermark",
+        "video": "Starting frame: A single lime-green sparkling water can in the foreground, with a background of a coral orange. The can is lifted slightly. Locked camera, moving upwards. End on The can is lifted to a higher position.",
+        "videoNegative": "identity drift, flicker, shape morphing, camera jitter, unintended cuts, changing colors, watermark",
+        "cutNote": "按镜尾动作「从主罐轻轻拉远，在双罐组合上停留收尾」选出点。 末镜保留收尾停顿。"
+      }
+    },
+    "lane": [
+      {
+        "id": "R001",
+        "take": "source",
+        "offset": 0,
+        "frames": 120,
+        "enabled": true,
+        "mute": false,
+        "join": "cut",
+        "caption": null
+      },
+      {
+        "id": "R002",
+        "take": "source",
+        "offset": 0,
+        "frames": 120,
+        "enabled": true,
+        "mute": false,
+        "join": "cut",
+        "caption": null
+      },
+      {
+        "id": "R003",
+        "take": "source",
+        "offset": 0,
+        "frames": 120,
+        "enabled": true,
+        "mute": false,
+        "join": "cut",
+        "caption": null
+      }
+    ]
+  }
+}

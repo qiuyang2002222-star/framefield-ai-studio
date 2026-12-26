@@ -7,7 +7,18 @@ base = "http://127.0.0.1:4188/engine"
 parser = argparse.ArgumentParser()
 parser.add_argument(
     "action",
-    choices=["health", "upload", "scene", "image", "video", "plan", "direct", "status"],
+    choices=[
+        "health",
+        "upload",
+        "scene",
+        "image",
+        "video",
+        "plan",
+        "direct",
+        "status",
+        "shot-prompts",
+        "conform",
+    ],
 )
 parser.add_argument("input", nargs="?")
 parser.add_argument("--wait", action="store_true")

@@ -2,6 +2,7 @@
 
 from mcp.server.fastmcp import FastMCP
 from editor import draft, render
+from conform import finish
 
 mcp = FastMCP("Framefield Jianying")
 
@@ -16,6 +17,12 @@ def create_jianying_draft(rows: list[dict], ratio: str) -> dict:
 def render_preview(rows: list[dict], ratio: str) -> dict:
     """Render the same approved timeline as a playable MP4 using local FFmpeg."""
     return render(rows, ratio)
+
+
+@mcp.tool()
+def conform_reel(rows: list[dict], ratio: str) -> dict:
+    """Export the exact same frame edit list as an MP4 and a new editable Jianying draft."""
+    return finish(rows, ratio)
 
 
 if __name__ == "__main__":

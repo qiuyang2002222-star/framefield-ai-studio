@@ -6,15 +6,15 @@ import {
   fx,
   textNotes,
   qcChecks,
-} from "./projects.js?rev=studio4b";
+} from "./projects.js?rev=post1";
 import {
   getBlob,
   putBlob,
   dropBlob,
   inspectVideo,
   jpeg,
-} from "./files.js?rev=studio4b";
-import { clipBlob, timeline, renderCut } from "./cut.js?rev=studio4b";
+} from "./files.js?rev=post1";
+import { clipBlob, timeline, renderCut } from "./cut.js?rev=post1";
 export function extras(p, { esc, act }) {
   const attach = (p.attachments || [])
     .map(

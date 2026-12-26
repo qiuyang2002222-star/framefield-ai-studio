@@ -1,3 +1,4 @@
+import { postDesk } from "./post-ui.js?rev=post1";
 import {
   stamp,
   segments,
@@ -7,7 +8,7 @@ import {
   directReel,
   resolveShot,
   genSeconds,
-} from "./reel.js?rev=studio4b";
+} from "./reel.js?rev=post1";
 import {
   sourceBlob,
   scan,
@@ -15,14 +16,14 @@ import {
   withBoards,
   cutClip,
   neuralScan,
-} from "./reel-media.js?rev=studio4b";
-import { reviewCard } from "./review.js?rev=studio4b";
+} from "./reel-media.js?rev=post1";
+import { reviewCard } from "./review.js?rev=post1";
 import {
   upload,
   queue,
   watch,
   capabilities,
-} from "./engine-client.js?rev=studio4b";
+} from "./engine-client.js?rev=post1";
 const words = {
   people: "人物资产",
   assets: "产品与道具",
@@ -46,12 +47,19 @@ export function reelDesk(p, step, sel, { esc, act }) {
     "</b><p>" +
     esc(v || "待分析") +
     "</p></div>";
-  const stages = ["原片与切镜", "结构与复刻脚本", "关键帧", "视频片段"];
+  const stages = [
+    "原片与切镜",
+    "结构与复刻脚本",
+    "生成关键帧",
+    "生成视频",
+    "脚本 → 提示词",
+    "剪辑与交付",
+  ];
   const nav =
     '<nav class="reelsteps">' +
-    stages
+    [0, 1, 4, 2, 3, 5]
       .map(
-        (t, i) =>
+        (i, n) =>
           '<button data-step="' +
           i +
           '" aria-pressed="' +
@@ -59,9 +67,9 @@ export function reelDesk(p, step, sel, { esc, act }) {
           '" class="' +
           (i === step ? "active" : "") +
           '"><small>0' +
-          (i + 1) +
+          (n + 1) +
           "</small> " +
-          t +
+          stages[i] +
           "</button>",
       )
       .join("") +
@@ -200,13 +208,11 @@ export function reelDesk(p, step, sel, { esc, act }) {
       (s
         ? detail("详细调度脚本", s.script) +
           detail("新口播", s.voice || "纯画面") +
-          detail("文生图提示词", s.visual) +
-          detail("图生视频提示词", s.motion) +
           (issue
             ? detail("占位待补", issue)
-            : detail("本次实际画面提示词", resolved.visual)) +
+            : detail("脚本选值预览", resolved.script)) +
           actions([
-            act("editshot", "编辑脚本与提示词", "btn purple sm"),
+            act("editshot", "编辑复刻脚本", "btn purple sm"),
             action("kb", "编辑知识库"),
           ])
         : "") +
@@ -214,46 +220,24 @@ export function reelDesk(p, step, sel, { esc, act }) {
         ? actions([
             action(
               "script",
-              p.shots.length ? "续写剩余镜头" : "按结构生成逐镜脚本与提示词",
+              p.shots.length ? "续写剩余镜头" : "按结构写逐镜复刻脚本",
               true,
             ),
           ])
         : "");
+    body += barNext();
+    function barNext() {
+      return actions([
+        act(
+          "post-go-prompts",
+          "下一步：按脚本生成两组 Prompt",
+          "btn purple sm",
+        ),
+        act("post-go-cut", "打开剪辑台"),
+      ]);
+    }
   } else {
-    body =
-      "<h2>" +
-      stages[step] +
-      " · " +
-      r.id +
-      "</h2>" +
-      (s
-        ? detail(
-            step === 2 ? "画面模板" : "运镜模板",
-            step === 2 ? s.visual : s.motion,
-          ) +
-          detail(
-            "原片 / 生成时长",
-            (s.end - s.start).toFixed(2) +
-              " 秒 / " +
-              genSeconds(s) +
-              " 秒（视频按模型时长生成，剪辑时裁回目标长度；单镜最长 15 秒）",
-          ) +
-          actions([
-            act("editshot", "修改脚本与提示词"),
-            step === 2
-              ? act("run", "生成此镜关键帧", "btn purple sm")
-              : s.task &&
-                  !s.video &&
-                  !["failed", "expired", "cancelled", "canceled"].includes(
-                    s.status,
-                  )
-                ? act("status", "刷新视频任务", "btn purple sm")
-                : act("run", "生成此镜视频", "btn purple sm"),
-            s.image && step === 2 ? act("still", "查看关键帧") : "",
-            s.video && step === 3 ? act("clip", "播放视频") : "",
-          ]) +
-          (s.task ? detail("任务状态", s.status) : "")
-        : "<p>先完成此镜的复刻脚本。</p>");
+    body = postDesk(p, step, sel, { esc, act });
   }
   return (
     hero +
@@ -262,15 +246,6 @@ export function reelDesk(p, step, sel, { esc, act }) {
     list +
     '<div class="reelright">' +
     reviewCard(p, sel, esc) +
-    (step >= 2 && s && (s.video || s.image)
-      ? '<section class="panel shotmedia"><div class="panhead"><b>生成结果 · ' +
-        esc(s.id) +
-        "</b></div>" +
-        (s.video
-          ? '<video controls playsinline src="' + esc(s.video) + '"></video>'
-          : '<img alt="本镜生成关键帧" src="' + esc(s.image) + '">') +
-        "</section>"
-      : "") +
     '<section class="panel inspector reelbody">' +
     body +
     "</section></div></div>"
@@ -359,6 +334,7 @@ export async function reelAction(op, p, idx, h) {
       if (!p.reel && (p.shots.length || p.analysis))
         p.legacyReel = { analysis: p.analysis, shots: p.shots };
       discardCreative(p);
+      delete p.post;
       p.reel = a;
       go(0, 0);
       tell("检测到 " + a.rows.length + " 个镜头，已覆盖全片");
@@ -677,6 +653,7 @@ export async function reelForm(f, p, idx, h) {
     const next = segments(a.duration, cs);
     if (!changing(p)) return;
     discardCreative(p);
+    delete p.post;
     a.rows = next;
     a.detector = f.dataset.detector || "人工校正";
     delete a.peaks;

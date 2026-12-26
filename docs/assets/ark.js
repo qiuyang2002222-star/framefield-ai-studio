@@ -1,5 +1,6 @@
-import { reelArk } from "./reel-ark.js?rev=studio4b";
-import { fx } from "./projects.js?rev=studio4b";
+import { compileArk } from "./post-ark.js?rev=post1";
+import { reelArk } from "./reel-ark.js?rev=post1";
+import { fx } from "./projects.js?rev=post1";
 export const BASE = "https://ark.cn-beijing.volces.com/api/v3";
 export const defaults = {
   vlm: "doubao-seed-2-2-turbo-261215",
@@ -216,6 +217,7 @@ export function createArk(env = globalThis.process?.env || {}, send = fetch) {
       slot,
     );
   return async function run(kind, p = {}) {
+    if (kind === "shot-prompts") return compileArk(p, chat, structured);
     if (["reel-observe", "reel-structure", "reel-script"].includes(kind)) {
       try {
         return await reelArk(kind, p, { chat, structured, media, brief });

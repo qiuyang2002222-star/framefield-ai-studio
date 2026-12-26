@@ -14,6 +14,7 @@ const token =
 if (process.env.ARK_API_KEY && !process.env.STUDIO_ACCESS_TOKEN)
   console.log("本次工作台口令（仅在私有终端使用）：" + token);
 const kinds = [
+  "shot-prompts",
   "reel-observe",
   "reel-structure",
   "reel-script",

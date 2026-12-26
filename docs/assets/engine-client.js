@@ -162,7 +162,7 @@ export async function mediaRun(
       (a) => a.id === prefs.anchorId && a.kind === "image",
     )
   ) {
-    const { getBlob, jpeg } = await import("./files.js?rev=studio4b");
+    const { getBlob, jpeg } = await import("./files.js?rev=post1");
     image = await material(await jpeg(await getBlob(prefs.anchorId)));
   } else if (anchor) image = await material(anchor);
   let jobId = kind === "image" && saved?.imageJob;

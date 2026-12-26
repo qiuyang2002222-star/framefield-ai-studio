@@ -1,7 +1,7 @@
-import { trustedMedia } from "./engine-client.js?rev=studio4b";
-import { resolveShot, cutSeconds } from "./reel.js?rev=studio4b";
-import { getBlob, videoObject } from "./files.js?rev=studio4b";
-import { fx } from "./projects.js?rev=studio4b";
+import { trustedMedia } from "./engine-client.js?rev=post1";
+import { resolveShot, cutSeconds } from "./reel.js?rev=post1";
+import { getBlob, videoObject } from "./files.js?rev=post1";
+import { fx } from "./projects.js?rev=post1";
 export function timeline(p) {
   const fromShots = (p.shots || [])
       .filter((s) => s.video)

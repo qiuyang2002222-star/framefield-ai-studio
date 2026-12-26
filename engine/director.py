@@ -282,7 +282,7 @@ def plan(d, progress):
             )
 
 
-async def edit_tools(rows, ratio, progress):
+async def edit_tools(rows, ratio, progress, conform=False):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -310,10 +310,14 @@ async def edit_tools(rows, ratio, progress):
             await session.initialize()
             tools = {t.name for t in (await session.list_tools()).tools}
             result = {}
-            for op, n, msg in [
-                ("create_jianying_draft", 78, "剪映 MCP 写入素材和字幕轨"),
-                ("render_preview", 89, "FFmpeg 合成可播放样片"),
-            ]:
+            for op, n, msg in (
+                [("conform_reel", 45, "按帧执行剪辑、音轨和字幕，写入剪映草稿")]
+                if conform
+                else [
+                    ("create_jianying_draft", 78, "剪映 MCP 写入素材和字幕轨"),
+                    ("render_preview", 89, "FFmpeg 合成可播放样片"),
+                ]
+            ):
                 if op not in tools:
                     raise ValueError("MCP 缺少 " + op)
                 progress(n, msg)

@@ -8,8 +8,8 @@ import {
   identity,
   connectedEngine,
   material,
-} from "./engine-client.js?rev=studio4b";
-import { getBlob, jpeg } from "./files.js?rev=studio4b";
+} from "./engine-client.js?rev=post1";
+import { getBlob, jpeg } from "./files.js?rev=post1";
 export function restoreDirector(v = {}) {
   const d = {
     goal: String(v.goal || "").slice(0, 2000),

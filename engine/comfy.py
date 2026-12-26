@@ -15,14 +15,17 @@ def node(t, **kw):
     return {"class_type": t, "inputs": kw}
 
 
-def graph(kind, prompt, seed, w, h, frames=8, image=None, steps=14, denoise=0.58):
+def graph(
+    kind, prompt, seed, w, h, frames=8, image=None, steps=14, denoise=0.58, negative=""
+):
     g = {
         "1": node("CheckpointLoaderSimple", ckpt_name=CKPT),
         "2": node("CLIPTextEncode", clip=["1", 1], text=prompt[:2400]),
         "3": node(
             "CLIPTextEncode",
             clip=["1", 1],
-            text="watermark, text, duplicate object, blurry, deformed, low contrast",
+            text=negative
+            or "watermark, text, duplicate object, blurry, deformed, low contrast",
         ),
         "4": node("EmptyLatentImage", width=w, height=h, batch_size=1),
     }
@@ -171,7 +174,9 @@ def encode_frames(td, frames, seconds, result):
     )
 
 
-def generate(kind, prompt, ratio, seconds, seed, image, progress, quick=False):
+def generate(
+    kind, prompt, ratio, seconds, seed, image, progress, quick=False, negative=""
+):
     caps = capabilities()
     if not caps[kind]:
         raise ValueError(
@@ -219,6 +224,7 @@ def generate(kind, prompt, ratio, seconds, seed, image, progress, quick=False):
             filename,
             steps,
             denoise=0.48 if kind == "video" else 0.70,
+            negative=negative,
         )
         client_id = "framefield-" + secrets.token_hex(8)
         out = c.post(

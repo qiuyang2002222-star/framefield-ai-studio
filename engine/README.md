@@ -1,5 +1,7 @@
 # Framefield 本机制作引擎
 
+脚本后期接口：`python3 engine/cli.py shot-prompts shot.json --wait` 接收 `{"shot":{"id":"R001","script":"已确认的逐镜动作","duration":3,"subject":"…","style":"…"}}`，返回独立的 image / imageNegative / video / videoNegative / cutNote。`conform` 输入 `{"ratio":"16:9","rows":[{"sourceId":"R001","asset":"已上传视频 ID","start":0.25,"frames":48,"caption":"字幕","mute":false,"join":"fade"}]}`，通过剪映 MCP 的 `conform_reel` 同时输出 H.264 MP4 和新草稿 ZIP。start 对应素材文件绝对秒数，frames 是目标 24fps 帧数；允许 1–180 段、总计 15 分钟内，不在任务或交接包保存 Key。
+
 同一套队列驱动网页和 CLI。浏览器负责原片监看、字幕校对和任务状态；制作机负责生成、语言规划、剪映草稿与 MP4。方舟适配器仅能访问聊天接口，生成失败不会回退到方舟图片或视频服务。
 
 **本机入口：** http://127.0.0.1:4188/studio/ 。公开 Pages 项目保存在该浏览器来源下。要保留原项目，可以在原页面「模型与运行」粘贴 http://127.0.0.1:4188/pair 的连接码；浏览器若限制本地网络，直接使用本机中台并导入含附件的任务单。

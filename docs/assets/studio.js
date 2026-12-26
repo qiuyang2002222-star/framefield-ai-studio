@@ -1,4 +1,13 @@
-import { attachReview } from "./review.js?rev=studio4b";
+import { postAction } from "./post-ui.js?rev=post1";
+import {
+  portable as portablePost,
+  restore as restorePost,
+  scripted as postScripted,
+  handoff as postHandoff,
+  editSrt,
+  cutSignature as postKey,
+} from "./post-model.js?rev=post1";
+import { attachReview } from "./review.js?rev=post1";
 import {
   engineLink,
   connectedEngine,
@@ -8,14 +17,14 @@ import {
   identity,
   ENGINE,
   fileURL,
-} from "./engine-client.js?rev=studio4b";
+} from "./engine-client.js?rev=post1";
 import {
   directorDesk,
   directAction,
   directorInput,
   restoreDirector,
-} from "./director-ui.js?rev=studio4b";
-import { stages } from "./stages.js?rev=studio4b";
+} from "./director-ui.js?rev=post1";
+import { stages } from "./stages.js?rev=post1";
 import {
   isReel,
   ready,
@@ -28,10 +37,10 @@ import {
   knowledge,
   MAX,
   stamp,
-} from "./reel.js?rev=studio4b";
-import { reelDesk, reelAction, reelForm } from "./reel-ui.js?rev=studio4b";
-import { quote } from "./video-budget.js?rev=studio4b";
-import { artwork } from "./art.js?rev=studio4b";
+} from "./reel.js?rev=post1";
+import { reelDesk, reelAction, reelForm } from "./reel-ui.js?rev=post1";
+import { quote } from "./video-budget.js?rev=post1";
+import { artwork } from "./art.js?rev=post1";
 import {
   repo,
   site,
@@ -41,8 +50,8 @@ import {
   nodeNames,
   nodeTypes,
   campaignDefaults,
-} from "./demo.js?rev=studio4b";
-import { zip } from "./zip.js?rev=studio4b";
+} from "./demo.js?rev=post1";
+import { zip } from "./zip.js?rev=post1";
 import {
   createArk,
   defaults,
@@ -50,8 +59,8 @@ import {
   modelFault,
   validateRoutes,
   brief as cleanBrief,
-} from "./ark.js?rev=studio4b";
-import { ACTIVATION_URL } from "./video-budget.js?rev=studio4b";
+} from "./ark.js?rev=post1";
+import { ACTIVATION_URL } from "./video-budget.js?rev=post1";
 import {
   types,
   agents,
@@ -63,23 +72,23 @@ import {
   textNotes,
   minimum,
   manualNotes,
-} from "./projects.js?rev=studio4b";
-import { openProjectEditor } from "./composer.js?rev=studio4b";
+} from "./projects.js?rev=post1";
+import { openProjectEditor } from "./composer.js?rev=post1";
 import {
   referenceInput,
   getBlob,
   dropBlob,
   hydrateTask,
   unpackAttachments,
-} from "./files.js?rev=studio4b";
+} from "./files.js?rev=post1";
 import {
   workbench,
   extras,
   callAgent,
   makeMaster,
   quality,
-} from "./workbench.js?rev=studio4b";
-import { produce } from "./flow.js?rev=studio4b";
+} from "./workbench.js?rev=post1";
+import { produce } from "./flow.js?rev=post1";
 let deepKey = "",
   deepModel = "deepseek-v4-flash";
 let directRun = null,
@@ -213,7 +222,8 @@ const filedl = (blob, name) => {
   setTimeout(() => URL.revokeObjectURL(u), 30000);
 };
 const bundle = (p) => ({
-  version: 4,
+  version: 5,
+  post: portablePost(p),
   look: p.look,
   director: p.director,
   ...(isReel(p) ? { reel: p.reel, kb: p.kb, legacyReel: p.legacyReel } : {}),
@@ -371,6 +381,12 @@ function render() {
       : isReel(p) && p.shots.length !== p.reel?.rows?.length
         ? "继续逐镜拆解"
         : "▷ 整案生成";
+  if (
+    isReel(p) &&
+    p.reel?.rows?.length &&
+    (p.post?.last || p.reel.rows.every((r) => postScripted(p, r.id)))
+  )
+    dispatch.textContent = "打开脚本剪辑台";
   $("#projectMeta").textContent =
     (isDemo() ? "原创样片 · 示例项目" : types[projectKind(p)].name) +
     "　/　" +
@@ -437,6 +453,9 @@ function render() {
       ? stages(p, esc, busy) +
         '<div class="subactions studio-shortcuts">' +
         act("look", "统一人物与风格", "subtle") +
+        (projectKind(p) === "remix"
+          ? act("post-example", "打开三镜脚本制作示例", "subtle")
+          : "") +
         (isDemo() ? act("try-scene", "用示例片体验切镜", "btn light sm") : "") +
         "</div>"
       : "") +
@@ -449,7 +468,7 @@ function render() {
             : desk(p)
           : workbench(p, sel, { esc, act })
       : tab === "library"
-        ? library(p) + extras(p, { esc, act })
+        ? library(p) + postLibrary(p) + extras(p, { esc, act })
         : delivery(p));
   attachReview(p, sel);
   if (busy) {
@@ -512,6 +531,42 @@ function inspect(p, s) {
 function library(p) {
   return `<div class="sectiontitle"><div><div class="micro">ASSET LIBRARY</div><h2>项目素材库</h2></div>${act("import", "导入任务 / 云端结果")}</div><div class="assetgrid">${p.shots.map((s, i) => `<article class="panel assetcard"><div class="preview">${media(p, s, i, "lib" + i)}</div><div class="assetinfo"><div class="assetcap"><span>${esc(s.id)} / ${genSeconds(s)} SEC</span><span>${s.video ? "视频就绪" : s.image ? "关键帧就绪" : "待制作"}</span></div><h3>${esc(s.title)}</h3><p>${esc(s.voice)}</p><div class="subactions">${s.image ? act("still", "查看画面", "btn light sm", `data-index="${i}"`) : ""}${s.video ? act("clip", "播放视频", "btn purple sm", `data-index="${i}"`) : ""}</div></div></article>`).join("") || '<div class="panel blank"><h2>暂无素材</h2><p>完成分镜、画面或视频节点后，素材会自动归入当前项目。</p></div>'}</div>`;
 }
+function postLibrary(p) {
+  if (!isReel(p) || !p.post) return "";
+  const cards = Object.values(p.post.cards || {}).filter(
+      (c) => c.still || c.clip,
+    ),
+    last = p.post.last;
+  if (!last && !cards.length) return "";
+  let label = "上一版成片";
+  try {
+    if (last?.key === postKey(p)) label = "本版成片";
+  } catch {}
+  return (
+    '<section class="panel inspector"><h2>脚本制作产物</h2>' +
+    cards
+      .map(
+        (c) =>
+          '<div class="detail"><b>' +
+          esc(c.sourceId) +
+          '</b><div class="post-actions">' +
+          (c.still ? link(fileURL(c.still), "打开关键帧") : "") +
+          (c.clip ? link(fileURL(c.clip), "打开生成片段") : "") +
+          "</div></div>",
+      )
+      .join("") +
+    (last
+      ? "<h3>" +
+        label +
+        '</h3><video controls playsinline preload="metadata" style="max-width:100%" src="' +
+        esc(fileURL(last.video)) +
+        '"></video><p>' +
+        link(fileURL(last.draft), "剪映草稿 ZIP") +
+        "</p>"
+      : "") +
+    "</section>"
+  );
+}
 function delivery(p) {
   const c = p.campaign;
   return `<div class="sectiontitle"><div><div class="micro">MEDIA PLANNING</div><h2>投放与复盘</h2></div>${act("export", "↓ 导出投放包 ZIP", "btn black sm")}</div><div class="delivery"><section class="panel"><h2>投放计划</h2><p class="blurb">保存计划后导出素材包，由运营人员在所选广告平台审核并发布。</p><form class="fields" id="plan">${select("channel", "投放渠道", c.channel, ["抖音信息流", "小红书信息流", "微信视频号", "自定义渠道"])}<div class="pair">${select("variant", "创意实验版本", c.variant, ["A · 开场钩子", "B · 卖点前置"])}${field("budget", "计划预算（元）", c.budget, { type: "number", req: true })}</div>${field("landing", "落地页（HTTPS，可留空）", c.landing, { type: "url", placeholder: "https://example.com/product" })}${field("utm", "活动追踪标识", c.utm, { req: true })}<div><button class="btn purple sm">保存投放计划</button></div></form></section><section class="panel"><h2>效果回填</h2><p class="blurb">填写广告后台的实际数据。指标在保存后计算，未回填时显示「—」。</p><div class="metrics">${[
@@ -553,6 +608,7 @@ function openBrief(fresh = false) {
         if (!sameFilm) {
           p.analysis = null;
           delete p.reel;
+          delete p.post;
         }
         p.shots = [];
         delete p.master;
@@ -737,6 +793,44 @@ function newLive(b, ref, type, campaign) {
   store.projects.push(p);
   store.current = p.id;
   return p;
+}
+async function openPostExample() {
+  let p = store.projects.find((x) => x.postExample === 1);
+  if (!p) {
+    const [j, video] = await Promise.all([
+      fetch("../examples/post-demo.json").then((x) => {
+        if (!x.ok) throw Error("示例脚本读取失败");
+        return x.json();
+      }),
+      fetch(base + "zest-reel.mp4").then((x) => {
+        if (!x.ok) throw Error("示例视频读取失败");
+        return x.blob();
+      }),
+    ]);
+    const { ingest } = await import("./files.js?rev=post1");
+    const files = await ingest([
+      new File([video], "ZEST-原片.mp4", { type: "video/mp4" }),
+    ]);
+    p = newLive(cleanBrief(j.brief), "", "video");
+    Object.assign(p, {
+      taskType: "remix",
+      name: j.name,
+      attachments: files,
+      primaryId: files[0].id,
+      reel: verifyReel(j.reel),
+      shots: creative(j.reel.rows, j.shots),
+      look: j.look,
+      postExample: 1,
+    });
+    restorePost(p, j.post);
+  }
+  store.current = p.id;
+  step = 4;
+  sel = 0;
+  tab = "desk";
+  save();
+  render();
+  tell("已打开三镜脚本制作示例。");
 }
 async function submit(ev) {
   ev.preventDefault();
@@ -999,6 +1093,7 @@ async function submit(ev) {
           q.reel = source;
           q.mediaType = "video";
           q.kb = knowledge(j.kb?.entries || {}, j.kb?.picks);
+          if (j.post) restorePost(q, j.post);
           if (j.legacyReel) q.legacyReel = j.legacyReel;
         }
         if (j.analysis?.hook)
@@ -1097,6 +1192,16 @@ async function invoke(kind, body) {
 }
 async function runAll() {
   let p = current();
+  if (
+    isReel(p) &&
+    p.reel?.rows?.length &&
+    (p.post?.last || p.reel.rows.every((r) => postScripted(p, r.id)))
+  ) {
+    step = 5;
+    tab = "desk";
+    render();
+    return tell("已打开脚本剪辑台，可预剪原片，或补齐生成素材并出片。");
+  }
   if (p.master) return handleExtra("master-play");
   if (isReel(p)) {
     if (!p.reel || !p.reel.groups || p.shots.length !== p.reel.rows.length) {
@@ -1365,7 +1470,12 @@ async function exportPack() {
       manifest = {
         version: 3,
         ...(isReel(p)
-          ? { reel: p.reel, kb: p.kb, legacyReel: p.legacyReel }
+          ? {
+              reel: p.reel,
+              kb: p.kb,
+              legacyReel: p.legacyReel,
+              post: portablePost(p),
+            }
           : {}),
         taskType: projectKind(p),
         name: projectTitle(p),
@@ -1447,6 +1557,39 @@ async function exportPack() {
           name: "media/" + s.id + "." + ext,
         })),
     );
+    if (isReel(p) && p.post && p.reel) {
+      try {
+        e.push(
+          [
+            "production/production.json",
+            JSON.stringify(postHandoff(p), null, 2),
+          ],
+          ["production/captions.srt", editSrt(p)],
+        );
+      } catch (err) {
+        e.push(["production/状态.txt", err.message]);
+      }
+      for (const card of Object.values(p.post.cards)) {
+        for (const [k, ext] of [
+          ["still", "png"],
+          ["clip", "mp4"],
+        ])
+          if (card[k])
+            jobs.push({
+              url: fileURL(card[k]),
+              name: "production/" + card.sourceId + "." + ext,
+            });
+      }
+      if (p.post.last) {
+        jobs.push(
+          { url: fileURL(p.post.last.video), name: "production/last-cut.mp4" },
+          {
+            url: fileURL(p.post.last.draft),
+            name: "production/last-jianying.zip",
+          },
+        );
+      }
+    }
     if (isDemo())
       jobs.push({
         url: base + "zest-reel.mp4",
@@ -1642,6 +1785,12 @@ document.addEventListener("focusin", (e) => {
     e.target.form.dataset.activeField = e.target.name;
 });
 document.addEventListener("submit", submit);
+document.addEventListener("change", (e) => {
+  if (e.target.id === "postRoute" && !busy) {
+    current().post.route = e.target.value === "ark" ? "ark" : "local";
+    save();
+  }
+});
 document.addEventListener("input", (e) => {
   if (e.target.id.startsWith("director") && !busy)
     directorInput(e, current(), save);
@@ -1762,11 +1911,19 @@ document.addEventListener("click", async (ev) => {
     );
     return;
   }
+  if (a === "post-example") {
+    try {
+      await openPostExample();
+    } catch (e) {
+      tell(e.message);
+    }
+    return;
+  }
   if (a === "try-scene") {
     try {
       const res = await fetch(base + "zest-reel.mp4");
       if (!res.ok) throw Error("示例原片不可用");
-      const { ingest } = await import("./files.js?rev=studio4b");
+      const { ingest } = await import("./files.js?rev=post1");
       const files = await ingest([
         new File([await res.blob()], "ZEST-15秒审片示例.mp4", {
           type: "video/mp4",
@@ -1785,6 +1942,16 @@ document.addEventListener("click", async (ev) => {
       await reelAction("scan", p, 0, reelHooks());
     } catch (e) {
       tell(e.message);
+    }
+    return;
+  }
+  if (a.startsWith("post-")) {
+    try {
+      await postAction(a.slice(5), current(), sel, reelHooks(), b);
+    } catch (e) {
+      current().note = e.message;
+      save();
+      render();
     }
     return;
   }
@@ -1899,3 +2066,5 @@ const setup = new URLSearchParams(location.search).get("setup");
 if (setup === "cloud" || Object.hasOwn(labels, setup))
   connect(Object.hasOwn(labels, setup) ? setup : "");
 else if (new URLSearchParams(location.search).has("new")) openBrief(true);
+else if (new URLSearchParams(location.search).get("post") === "demo")
+  openPostExample().catch((e) => tell(e.message));

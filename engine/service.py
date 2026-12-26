@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 import httpx
 from common import ROOT, JOBS, asset, newfile, probe, uid
-import comfy, director, scene
+import comfy, director, scene, post, asyncio
 
 PORT = int(os.environ.get("FRAMEFIELD_PORT", "4188"))
 ORIGIN = f"http://127.0.0.1:{PORT}"
@@ -170,11 +170,11 @@ def write(j, data):
     tmp.replace(p)
 
 
-async def small(r):
+async def small(r, limit=65536):
     b = bytearray()
     async for chunk in r.stream():
         b += chunk
-        if len(b) > 65536:
+        if len(b) > limit:
             raise HTTPException(413)
     try:
         return json.loads(b)
@@ -185,8 +185,16 @@ async def small(r):
 @app.post("/engine/jobs/{kind}")
 async def submit(kind: str, r: Request):
     auth(r)
-    d = await small(r)
-    if kind not in ("scene", "image", "video", "plan", "direct"):
+    d = await small(r, 384 * 1024 if kind == "conform" else 65536)
+    if kind not in (
+        "scene",
+        "image",
+        "video",
+        "plan",
+        "direct",
+        "shot-prompts",
+        "conform",
+    ):
         raise HTTPException(404)
     if not isinstance(d, dict):
         raise HTTPException(400)
@@ -222,6 +230,20 @@ async def submit(kind: str, r: Request):
                     update,
                     max(0.12, min(0.9, float(d.get("threshold", 0.5)))),
                 )
+            elif kind == "shot-prompts":
+                out = post.compile_shot(d, update)
+            elif kind == "conform":
+                try:
+                    out = asyncio.run(
+                        director.edit_tools(
+                            d["rows"], d.get("ratio", "9:16"), update, conform=True
+                        )
+                    )["conform_reel"]
+                except BaseExceptionGroup as group:
+                    err = group
+                    while isinstance(err, BaseExceptionGroup):
+                        err = err.exceptions[0]
+                    raise ValueError(str(err)[:500]) from None
             elif kind == "plan":
                 out = director.plan(d, update)
             elif kind == "direct":
@@ -239,6 +261,7 @@ async def submit(kind: str, r: Request):
                     asset(d["image"]) if d.get("image") else None,
                     update,
                     bool(d.get("quick")),
+                    str(d.get("negative", ""))[:1600],
                 )
             state.update(status="succeeded", percent=100, message="已完成", result=out)
         except Exception as e:

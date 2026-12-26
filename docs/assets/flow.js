@@ -1,5 +1,5 @@
-import { isReel, ready, resolveShot, genSeconds } from "./reel.js?rev=studio4b";
-import { kind, direction, textNotes } from "./projects.js?rev=studio4b";
+import { isReel, ready, resolveShot, genSeconds } from "./reel.js?rev=post1";
+import { kind, direction, textNotes } from "./projects.js?rev=post1";
 // Persist each accepted task ID before polling. Resume consumes existing outputs.
 export async function produce(
   project,

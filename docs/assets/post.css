@@ -1,0 +1,49 @@
+.post-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.post-segments {
+  display: grid;
+  gap: 8px;
+  max-height: 60vh;
+  overflow: auto;
+}
+.post-segment {
+  border: 1px solid #dcdcd1;
+  border-radius: 8px;
+  padding: 12px;
+  background: #fafaf6;
+}
+.post-segment header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.post-segment header small {
+  margin-left: auto;
+}
+.reelbody select {
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px solid #c7c7bf;
+}
+.reelbody > .post-still,
+.reelbody > video {
+  display: block;
+  width: 100%;
+  max-height: 330px;
+  background: #191b18;
+  object-fit: contain;
+}
+.post-actions .btn {
+  white-space: normal;
+}
+.reelsteps {
+  gap: 5px;
+}
+.reelsteps button {
+  padding: 9px 11px;
+}

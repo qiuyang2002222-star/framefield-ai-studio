@@ -1,5 +1,6 @@
-import { kind } from "./projects.js?rev=studio4b";
-import { isReel } from "./reel.js?rev=studio4b";
+import { kind } from "./projects.js?rev=post1";
+import { isReel } from "./reel.js?rev=post1";
+import { fresh, scripted, cutSignature } from "./post-model.js?rev=post1";
 export function stages(p, esc, busy) {
   let vals;
   const shots = p.shots || [],
@@ -57,6 +58,28 @@ export function stages(p, esc, busy) {
       ],
     ];
   }
+  if (isReel(p) && p.reel?.rows.length) {
+    const rs = p.reel.rows,
+      cards = p.post?.cards || {},
+      good = rs.filter((r) => fresh(p, r.id));
+    const metric = (title, n) => [title, n + "/" + rs.length, n === rs.length];
+    let cut = false;
+    try {
+      cut = !!p.post?.last && p.post.last.key === cutSignature(p);
+    } catch {}
+    vals = [
+      ...vals.slice(0, 4),
+      metric("可用脚本", rs.filter((r) => scripted(p, r.id)).length),
+      metric("制作提示词", good.length),
+      metric("生成首帧", good.filter((r) => cards[r.id].still).length),
+      metric("生成片", good.filter((r) => cards[r.id].clip).length),
+      [
+        "剪辑交付",
+        cut ? "本版已完成" : p.post?.last ? "待重新出片" : "待剪辑",
+        cut,
+      ],
+    ];
+  }
   let active = vals.findIndex((v) => !v[2]);
   const list = vals
     .map(
@@ -77,7 +100,18 @@ export function stages(p, esc, busy) {
       ' 镜</summary><div class="progress-matrix"><b>镜头</b><b>脚本</b><b>关键帧</b><b>视频</b>' +
       rows
         .map((r, i) => {
-          const s = isReel(p) ? shots.find((x) => x.sourceId === r.id) : r;
+          let s = isReel(p) ? shots.find((x) => x.sourceId === r.id) : r;
+          if (isReel(p) && p.post?.cards?.[r.id]) {
+            const c = p.post.cards[r.id],
+              ok = fresh(p, r.id);
+            s = {
+              visual: scripted(p, r.id),
+              image: ok && c.still,
+              video: ok && c.clip,
+              imageJob: c.stillJob,
+              task: c.clipJob,
+            };
+          }
           return (
             '<button class="subtle" data-shot="' +
             i +
