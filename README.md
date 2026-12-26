@@ -50,10 +50,14 @@ node --env-file=.env server.mjs
 
 | 节点         | 环境变量 / 默认模型                              | 接口                                                                   |
 | ------------ | ------------------------------------------------ | ---------------------------------------------------------------------- |
-| VLM 参考拆解 | ARK_VLM_MODEL / doubao-seed-1-6-250615           | POST /chat/completions；image_url 或 video_url                         |
-| LLM 分镜     | ARK_LLM_MODEL / doubao-seed-1-6-250615           | POST /chat/completions；三镜头 JSON                                    |
-| 文生图       | ARK_IMAGE_MODEL / doubao-seedream-4-5-251128     | POST /images/generations                                               |
-| 图生视频     | ARK_VIDEO_MODEL / doubao-seedance-1-5-pro-251215 | POST /contents/generations/tasks；GET /contents/generations/tasks/{id} |
+| VLM 参考拆解 | ARK_VLM_MODEL / doubao-seed-2-0-lite-260428           | POST /chat/completions；image_url 或 video_url                         |
+| LLM 分镜     | ARK_LLM_MODEL / doubao-seed-2-0-lite-260428           | POST /chat/completions；三镜头 JSON                                    |
+| 文生图       | ARK_IMAGE_MODEL / doubao-seedream-5-0-pro-260628     | POST /images/generations                                               |
+| 图生视频     | ARK_VIDEO_MODEL / doubao-seedance-2-0-mini-260615 | POST /contents/generations/tasks；GET /contents/generations/tasks/{id} |
+
+这些是按[方舟模型下线公告（第九、十批）](https://docs.volcengine.com/docs/82379/1350667)更新的默认值，不是账号开通凭证。参考拆解、分镜原默认模型已于 2026-09-21 下线，图像原默认模型已于 2026-11-24 下线，视频原默认模型已于 2026-09-21 下线。私有服务已有的环境变量和 Actions Variables 仍优先生效，若此前复制了旧默认值请一并更新。
+
+如出现 [InvalidEndpointOrModel.NotFound](https://docs.volcengine.com/docs/82379/1299023)，请检查错误中的实际模型 ID。网页直连可在原项目点击「修改…模型」，填写当前 Key 在北京区同项目可访问的模型或接入点，保存后重试单个节点。在同一个已连接的页面修改模型无需重填 Key；刷新页面后需重新连接。保存配置不会重试或产生推理费用。
 
 工作台不收集方舟 Key。查看 [方舟控制台](https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey) 与 [方舟官方文档](https://www.volcengine.com/docs/82379)。集成错误会保留 HTTP 状态与服务错误码。视频提交遇到网络超时应先检查方舟任务记录，以免重复提交。
 

@@ -10,7 +10,14 @@ import {
   campaignDefaults,
 } from "./demo.js";
 import { zip } from "./zip.js";
-import { createArk, defaults, brief as cleanBrief } from "./ark.js";
+import {
+  createArk,
+  defaults,
+  labels,
+  modelFault,
+  validateRoutes,
+  brief as cleanBrief,
+} from "./ark.js?rev=20261226-models";
 import {
   types,
   agents,
@@ -39,6 +46,7 @@ import {
 } from "./workbench.js";
 import { produce } from "./flow.js";
 let directRun = null,
+  directSecret = "",
   directModels = { ...defaults },
   batch = false,
   pauseBatch = false;
@@ -195,6 +203,28 @@ function counts(p) {
     p.shots.filter((x) => x.video).length,
   ];
 }
+const endpointConsole = "https://ark.volcengine.com/region:cn-beijing/endpoint";
+function repairSlot(p) {
+  if (Object.hasOwn(labels, p.failedRoute)) return p.failedRoute;
+  // Legacy messages contained only the error code. Do not present a guessed ID as observed.
+  return projectKind(p) === "remix" && !p.analysis && !p.shots?.length
+    ? "vlm"
+    : "";
+}
+function errorNotice(p) {
+  if (!p.note) return "";
+  if (!modelFault(p.note))
+    return `<div class="error" role="alert">${esc(p.note)}</div>`;
+  const slot = repairSlot(p),
+    legacy = /请检查模型开通、接入点、配额与素材权限/.test(p.note);
+  const message = legacy
+    ? "上次请求返回 " +
+      (String(p.note).match(/HTTP \d+\s*·\s*[\w.]+/)?.[0] ||
+        "模型或接入点错误") +
+      "。旧版没有记录实际请求的模型 ID。"
+    : p.note;
+  return `<section class="note route-alert" role="alert"><strong>核对模型或推理接入点</strong><p>${esc(message)}</p><div class="subactions">${act("repair-route", slot ? "修改" + labels[slot].split(" / ")[0] + "模型" : "检查模型设置", "btn purple sm")}${link(endpointConsole, "查看北京区接入点")}</div></section>`;
+}
 function render() {
   const p = current();
   if (sel >= p.shots.length) sel = 0;
@@ -236,7 +266,7 @@ function render() {
     (busy
       ? `<div class="busybar" role="status">◌　${esc(busy)} ${batch ? '<button class="subtle" id="pauseBatch">暂停续跑</button>' : ""}</div>`
       : "") +
-    (p.note ? `<div class="error" role="alert">${esc(p.note)}</div>` : "") +
+    errorNotice(p) +
     (tab === "desk"
       ? projectKind(p) === "remix"
         ? desk(p)
@@ -390,8 +420,22 @@ function playback(full = false, still = false) {
     `${still ? `<img src="${esc(u)}" alt="镜头关键帧">` : `<video controls playsinline autoplay src="${esc(u)}"></video>`}<p>${esc(s.title)} · ${esc(s.voice)}</p><a class="link" href="${esc(u)}" target="_blank" rel="noreferrer" download>打开或下载素材 ↗</a>`,
   );
 }
-async function connect() {
+async function connect(focusSlot = "") {
   const p = current();
+  if (!Object.hasOwn(labels, focusSlot)) focusSlot = "";
+  if (
+    focusSlot &&
+    p.failedVia === "server" &&
+    !directRun &&
+    health?.configured
+  ) {
+    const envName = "ARK_" + focusSlot.toUpperCase() + "_MODEL";
+    dialog(
+      "修正私有服务模型",
+      `<p>错误来自你的私有中台服务。请将服务端 <code>${envName}</code> 改为此 Key 已开通的模型 ID 或同项目的接入点 ID，再重启服务并重试该节点。</p><p>当前配置：<code>${esc(health.models?.[focusSlot] || "未提供")}</code><br>官方迁移型号：<code>${esc(defaults[focusSlot])}</code></p>${link(endpointConsole, "查看北京区接入点")}`,
+    );
+    return;
+  }
   let tpl = "";
   try {
     const r = await fetch("../creative-run.yml");
@@ -405,29 +449,19 @@ async function connect() {
     "模型与运行设置",
     `<h3>个人直连 · 本次会话</h3>
      <p>输入你自己的方舟 API Key，直接在此网页制作。Key 仅保留在页面内存，随请求发送至 <code>ark.cn-beijing.volces.com</code>；刷新或断开即清除。GitHub、项目文件与导出的投放包均不会收到它。</p>
-     ${
-       directRun
-         ? `<div class="note">本次会话已设置个人直连。${act("disconnect", "清除本次直连", "subtle")}</div>`
-         : `<form class="fields" id="directForm"><label>方舟 API Key<input name="key" type="password" autocomplete="off" spellcheck="false" required placeholder="仅在自己的设备上输入"></label><details><summary>模型与接入点 · 按账户开通情况修改</summary><div class="fields">${Object.entries(
-             directModels,
-           )
-             .map(([k, v]) =>
-               field(
-                 k,
-                 {
-                   vlm: "参考拆解 / VLM",
-                   llm: "分镜 / LLM",
-                   image: "文生图 / Seedream",
-                   video: "图生视频 / Seedance",
-                 }[k],
-                 v,
-                 { req: true, max: 160 },
-               ),
-             )
-             .join(
-               "",
-             )}</div></details><div class="formerror"></div><div><button class="btn purple sm">启用本次直连</button> ${link("https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey", "方舟密钥管理")}</div></form>`
-     }
+     ${directRun ? `<div class="note">当前会话已连接。修改模型时可沿用现有 Key。${act("disconnect", "断开并清除 Key", "subtle")}</div>` : ""}
+     <form class="fields" id="directForm"><label>${directRun ? "更换方舟 API Key（选填）" : "方舟 API Key"}<input name="key" type="password" autocomplete="off" spellcheck="false" ${directRun ? "" : "required"} placeholder="${directRun ? "留空沿用本次会话的 Key" : "仅在自己的设备上输入"}"></label><details ${focusSlot || directRun ? "open" : ""}><summary>模型与接入点 · 北京区</summary><div class="fields"><p class="help">默认值是官方迁移型号，是否开通取决于你的账号。也可从 ${link(endpointConsole, "方舟在线推理")} 复制同一项目中具有相应能力的接入点 ID。</p>${Object.entries(
+       directModels,
+     )
+       .map(([k, v]) =>
+         field(k, (k === focusSlot ? "本次需核对 · " : "") + labels[k], v, {
+           req: true,
+           max: 160,
+         }),
+       )
+       .join(
+         "",
+       )}</div></details><div class="formerror" role="alert"></div><div><button class="btn purple sm">${directRun ? "保存模型设置" : "启用本次直连"}</button> ${link("https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey", "方舟密钥管理")}</div></form>
      <p>示例素材免费浏览。点击「整案生成」后会先显示本次调用范围，再按你账户的用量计费。</p>
      ${health?.configured ? '<details><summary>使用私有服务端已有密钥</summary><form class="fields" id="accessForm"><label>工作台口令<input type="password" name="access" autocomplete="off" required></label><div><button class="btn light sm">连接私有服务</button></div></form></details>' : ""}
      <details><summary>后台长任务 / GitHub Actions</summary><p>在 ${link(secrets, "仓库 Secrets")} 添加 ARK_API_KEY；若仓库还没有工作流，先 ${link(install, "安装工作流")} 并提交。复制任务 JSON，前往 ${link(repo + "/actions", "Actions")} 的 Framefield creative production → Run workflow 粘贴。云任务可以关闭页面，完成后下载三段视频、合片、字幕与项目文件。公开仓库请仅使用可公开的简报。</p></details>
@@ -482,6 +516,7 @@ async function submit(ev) {
     }
     if (f.id === "accessForm") {
       directRun = null;
+      directSecret = "";
       access = d.access;
       close();
       tell("口令仅保存在本次页面内存中");
@@ -492,21 +527,15 @@ async function submit(ev) {
         !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
       )
         throw Error("请在 HTTPS 页面或本机工作台使用个人直连。");
-      const secret = String(d.key || "").trim();
+      const secret = String(d.key || "").trim() || directSecret;
       if (secret.length < 12 || secret.length > 800 || /\s/.test(secret))
         throw Error("请输入完整的方舟 API Key。");
-      directModels = Object.fromEntries(
-        Object.keys(defaults).map((k) => [
-          k,
-          String(d[k] || defaults[k]).trim(),
-        ]),
-      );
-      if (
-        Object.values(directModels).some(
-          (v) => !v || !/^[\w.-]{1,160}$/.test(v),
-        )
-      )
-        throw Error("请填写有效的模型 ID 或接入点 ID。");
+      const changed = !!directRun;
+      const routes = validateRoutes(d);
+      if (Object.values(routes).includes(secret))
+        throw Error("模型栏应填写模型 ID 或 ep- 接入点，不能填写 Key。");
+      directModels = routes;
+      directSecret = secret;
       directRun = createArk({
         ARK_API_KEY: secret,
         ...Object.fromEntries(
@@ -519,7 +548,16 @@ async function submit(ev) {
       access = "";
       f.elements.key.value = "";
       close();
-      tell("已启用个人直连；运行时将由方舟验证模型权限。");
+      if (modelFault(p.note)) {
+        p.note = "";
+        delete p.failedRoute;
+        delete p.failedVia;
+      }
+      tell(
+        changed
+          ? "模型设置已保存。请重试原节点。"
+          : "已启用本次直连。运行节点时将验证模型权限。",
+      );
     }
     if (f.id === "plan") {
       if (d.landing && !safemedia(d.landing))
@@ -633,23 +671,43 @@ async function submit(ev) {
   }
 }
 async function invoke(kind, body) {
-  if (directRun) return directRun(kind, body);
-  const r = await fetch("/api/" + kind, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: "Bearer " + access,
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(165000),
-  });
-  const d = await r.json();
-  if (!r.ok) {
-    const e = Error(d.error || "方舟服务暂不可用");
-    e.status = r.status;
+  const via = directRun ? "direct" : "server",
+    p = current();
+  try {
+    if (directRun) return await directRun(kind, body);
+    const r = await fetch("/api/" + kind, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + access,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(165000),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      const e = Error(d.error || "方舟服务暂不可用");
+      e.status = r.status;
+      if (Object.hasOwn(labels, d.routeSlot)) e.routeSlot = d.routeSlot;
+      throw e;
+    }
+    return d;
+  } catch (e) {
+    if (modelFault(e.message)) {
+      p.failedRoute =
+        e.routeSlot ||
+        {
+          analyze: "vlm",
+          script: "llm",
+          prompt: "llm",
+          image: "image",
+          video: "video",
+        }[kind] ||
+        "";
+      p.failedVia = via;
+    }
     throw e;
   }
-  return d;
 }
 async function runAll() {
   let p = current();
@@ -1190,8 +1248,10 @@ document.addEventListener("click", async (ev) => {
   else if (a === "play" || a === "clip" || a === "still")
     playback(a === "play", a === "still");
   else if (a === "connect") await connect();
+  else if (a === "repair-route") await connect(repairSlot(current()));
   else if (a === "disconnect") {
     directRun = null;
+    directSecret = "";
     access = "";
     close();
     render();
@@ -1240,5 +1300,7 @@ if (!location.hostname.endsWith(".github.io"))
       }
     })
     .catch(() => {});
-if (new URLSearchParams(location.search).get("setup") === "cloud") connect();
+const setup = new URLSearchParams(location.search).get("setup");
+if (setup === "cloud" || Object.hasOwn(labels, setup))
+  connect(Object.hasOwn(labels, setup) ? setup : "");
 else if (new URLSearchParams(location.search).has("new")) openBrief(true);

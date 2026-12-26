@@ -156,6 +156,9 @@ http
       res.end(req.method === "HEAD" ? undefined : data);
     } catch (e) {
       json(e.status || (["ENOENT", "ENOTDIR"].includes(e.code) ? 404 : 500), {
+        ...(e instanceof ApiError && e.routeSlot
+          ? { routeSlot: e.routeSlot }
+          : {}),
         error:
           e instanceof ApiError
             ? e.message
