@@ -131,7 +131,9 @@ test("VLM accepts three storyboard samples; raw user idea and editable effect re
     const response =
       calls.length === 1
         ? { hook: "a", structure: "b", visual: "c", transfer: "d" }
-        : { shots: demoShots.map((s) => ({ ...s, effect: "fade" })) };
+        : calls.length === 2
+          ? { shots: demoShots.map((s) => ({ ...s, effect: "fade" })) }
+          : { visual: "原创建筑广告", motion: "慢推", effect: "push" };
     return Response.json({
       choices: [{ message: { content: JSON.stringify(response) } }],
     });
@@ -148,6 +150,15 @@ test("VLM accepts three storyboard samples; raw user idea and editable effect re
   const { shots } = await run("script", { brief: {}, idea: "只有一句话" });
   assert.match(calls[1].messages[1].content, /只有一句话/);
   assert.equal(shots[0].effect, "fade");
+  await run("prompt", { brief: {}, instruction: "为第一个镜头写提示词" });
+  assert.deepEqual(
+    calls.map((c) => c.model),
+    [
+      "doubao-seed-2-2-turbo-261215",
+      "doubao-seed-2-1-lite-260915",
+      "doubao-seed-2-1-lite-260915",
+    ],
+  );
 });
 test("QA uses decoded media to identify real dimension and runtime discrepancies", () => {
   const p = {

@@ -2,8 +2,8 @@ import { fx } from "./projects.js";
 import { FLASH, MINI, videoOptions } from "./video-budget.js";
 export const BASE = "https://ark.cn-beijing.volces.com/api/v3";
 export const defaults = {
-  vlm: "doubao-seed-2-0-lite-260428",
-  llm: "doubao-seed-2-0-lite-260428",
+  vlm: "doubao-seed-2-2-turbo-261215",
+  llm: "doubao-seed-2-1-lite-260915",
   image: "doubao-seedream-5-0-pro-260628",
   video: FLASH,
 };
@@ -18,7 +18,7 @@ export const modelFault = (value) =>
     value || "",
   );
 const retired = {
-  "doubao-seed-1-6-250615": defaults.vlm,
+  "doubao-seed-1-6-250615": "doubao-seed-2-0-lite-260428",
   "doubao-seedream-4-5-251128": defaults.image,
   "doubao-seedance-1-5-pro-251215": MINI,
 };

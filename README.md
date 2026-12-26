@@ -50,8 +50,8 @@ node --env-file=.env server.mjs
 
 | 节点         | 环境变量 / 默认模型                              | 接口                                                                   |
 | ------------ | ------------------------------------------------ | ---------------------------------------------------------------------- |
-| VLM 参考拆解 | ARK_VLM_MODEL / doubao-seed-2-0-lite-260428           | POST /chat/completions；image_url 或 video_url                         |
-| LLM 分镜     | ARK_LLM_MODEL / doubao-seed-2-0-lite-260428           | POST /chat/completions；三镜头 JSON                                    |
+| VLM 参考拆解 | ARK_VLM_MODEL / doubao-seed-2-2-turbo-261215 | POST /chat/completions；参考图片、视频抽帧或视频直链 |
+| LLM 脚本、分镜与提示词 | ARK_LLM_MODEL / doubao-seed-2-1-lite-260915 | POST /chat/completions；结构化 JSON |
 | 文生图       | ARK_IMAGE_MODEL / doubao-seedream-5-0-pro-260628     | POST /images/generations                                               |
 | 图生视频     | ARK_VIDEO_MODEL / doubao-seedance-2-6-flash-261215 | 480p、5 秒、首帧自适应；POST /contents/generations/tasks；GET /contents/generations/tasks/{id} |
 

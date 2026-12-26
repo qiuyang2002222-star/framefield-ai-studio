@@ -17,7 +17,7 @@ import {
   modelFault,
   validateRoutes,
   brief as cleanBrief,
-} from "./ark.js?rev=20261226-economy";
+} from "./ark.js?rev=20261226-seed-pair";
 import {
   presets,
   quoteText,
@@ -288,6 +288,13 @@ function errorNotice(p) {
         "模型或接入点错误") +
       "。旧版没有记录实际请求的模型 ID。"
     : p.note;
+  const lastModel = /请求模型：([\w.-]+)。/.exec(p.note)?.[1];
+  const configured = (
+    directRun ? directModels : health?.configured ? health.models : defaults
+  )?.[slot];
+  if (lastModel && configured && lastModel !== configured) {
+    return `<section class="note" role="status"><strong>模型配置已更新</strong><p>上次报错使用的是 <code>${esc(lastModel)}</code>。当前${esc(labels[slot])}使用 <code>${esc(configured)}</code>，新配置尚未在本项目重试。</p><details><summary>查看上次错误</summary><p>${esc(message)}</p></details><div class="subactions">${slot === "vlm" && projectKind(p) === "remix" && !p.analysis ? act("retry-vlm", "用当前模型运行参考拆解", "btn purple sm") : ""}${act("repair-route", "查看模型设置", "subtle")}</div></section>`;
+  }
   if (/\bModelNotOpen\b/.test(p.note)) {
     const canAnalyze =
       slot === "vlm" &&

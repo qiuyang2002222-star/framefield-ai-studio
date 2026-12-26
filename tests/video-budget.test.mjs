@@ -70,7 +70,7 @@ test("ModelNotOpen 的告知针对具体未开通模型；不当成文件、额�
     (e) =>
       e.routeSlot === "vlm" &&
       e.message.includes("当前账号未开通此模型服务") &&
-      e.message.includes("doubao-seed-2-0-lite-260428"),
+      e.message.includes("doubao-seed-2-2-turbo-261215"),
   );
   assert.equal(calls, 1);
 });
