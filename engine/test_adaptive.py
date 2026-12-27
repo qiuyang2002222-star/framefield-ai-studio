@@ -7,6 +7,33 @@ import adaptive
 
 
 class AdaptiveChecks(unittest.TestCase):
+    def test_bad_comfy_probe_is_recorded_and_excluded_from_automatic_routing(self):
+        import json, tempfile
+        from pathlib import Path
+        import verify_visual
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(adaptive, "BASE", Path(tmp)),
+            patch.object(verify_visual, "BASE", Path(tmp)),
+        ):
+            (Path(tmp) / "motion").mkdir()
+            (Path(tmp) / "motion/.installed").touch()
+            with patch.object(
+                verify_visual,
+                "inference",
+                side_effect=ValueError("试跑未得到可解码视频"),
+            ):
+                with self.assertRaises(ValueError):
+                    verify_visual.verify("motion", "fixture")
+            receipt = json.loads((Path(tmp) / "verified/motion.json").read_text())
+            self.assertEqual(receipt["qc"]["status"], "failed")
+            self.assertFalse(adaptive.visual_ready("motion"))
+            verify_visual.record(
+                "motion", "fixture", {"asset": "clip"}, {"status": "pass"}
+            )
+            self.assertTrue(adaptive.visual_ready("motion"))
+
     def test_audio_features_follow_speech_and_end_safely(self):
         t = np.arange(16000) / 16000
         pcm = np.r_[0.2 * np.sin(2 * np.pi * 360 * t), np.zeros(16000)]

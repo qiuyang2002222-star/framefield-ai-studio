@@ -11,7 +11,7 @@ from speaker_model import faces
 import visual_models as models
 
 
-def verify(model, reference):
+def inference(model, reference):
     i = Image.open(asset(reference)).convert("RGB")
     if model == "motion":
         ratio = "16:9" if i.width > i.height else "9:16"
@@ -41,18 +41,41 @@ def verify(model, reference):
             "status": "pass" if len(seen) == 1 else "review",
             "reason": "仅验证可见单人脸、分辨率及真实 ComfyUI 输出",
         }
+    return v, q
+
+
+def record(model, reference, v, q):
     receipt = {
         "model": model,
+        "reference": reference,
         "time": datetime.now(timezone.utc).isoformat(),
         "output": v,
         "qc": q,
     }
     d = BASE / "verified"
     d.mkdir(exist_ok=True)
-    (d / (model + ".json")).write_text(
-        json.dumps(receipt, ensure_ascii=False, indent=2)
+    tmp = d / (model + ".new")
+    tmp.write_text(json.dumps(receipt, ensure_ascii=False, indent=2))
+    tmp.replace(d / (model + ".json"))
+    return receipt
+
+
+def verify(model, reference):
+    record(
+        model, reference, {}, {"status": "running", "reason": "正在用 ComfyUI 实际推理"}
     )
-    print(json.dumps(receipt, ensure_ascii=False))
+    try:
+        v, q = inference(model, reference)
+    except Exception as exc:
+        record(
+            model,
+            reference,
+            {},
+            {"status": "failed", "reason": str(exc)[:360] or type(exc).__name__},
+        )
+        raise
+    receipt = record(model, reference, v, q)
+    print(json.dumps(receipt, ensure_ascii=False), flush=True)
     return receipt
 
 

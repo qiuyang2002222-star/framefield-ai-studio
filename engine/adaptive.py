@@ -18,6 +18,18 @@ def installed(key):
     return (BASE / key / ".installed").is_file()
 
 
+def visual_ready(key):
+    if not installed(key):
+        return False
+    receipt = BASE / "verified" / (key + ".json")
+    if not receipt.exists():
+        return True  # Fresh installs can still run, with the standard per-shot checks.
+    try:
+        return json.loads(receipt.read_text())["qc"]["status"] == "pass"
+    except (OSError, ValueError, KeyError):
+        return False
+
+
 def capabilities():
     verified = {}
     for k in ("motion", "portrait"):
@@ -184,10 +196,9 @@ def product_frame(s, board, cache, brief, edited, seed):
         "seen": [s["id"]],
     }
     if not target and (design or custom.get("description")):
-        if not installed("portrait"):
+        if not visual_ready("portrait"):
             raise ValueError(
-                s["id"]
-                + " 产品换型需要 SDXL Turbo 或在素材栏指定产品图；不会把未替换的原产品标为新素材。"
+                s["id"] + " 产品换型需要就绪并可用的 SDXL Turbo，或在素材栏指定产品图。"
             )
         prompt = (design or {}).get("prompt", str(spec))
         # One design anchor per explicit target across this project (input first
@@ -233,9 +244,9 @@ def actor_design(anchor, m, mode, brief, seed, cache, progress):
     canvas.paste(rgba, mask=rgba.getchannel("A"))
     neutral = cache.use("角色中性底-v2", m["rgba"], lambda: pictured(canvas))
     if mode == "design":
-        if not installed("portrait"):
+        if not visual_ready("portrait"):
             raise ValueError(
-                "写实新角色需要 SDXL Turbo 权重。选择保留原表演或完成模型安装。"
+                "写实新角色的 SDXL Turbo 未就绪或尚未通过本机复验。可保留原表演、选择插画，或检查模型回执。"
             )
         from remix import ask
 
@@ -630,7 +641,7 @@ def execute(d, progress, publish):
                 else "depth"
                 if route == "product"
                 else "svd"
-                if installed("motion")
+                if visual_ready("motion")
                 else "depth"
             )
             if commercial_picture:
