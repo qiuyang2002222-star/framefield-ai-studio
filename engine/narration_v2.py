@@ -139,6 +139,14 @@ def write_script(shots, brief, edits):
     from remix import ask, rewritten
 
     old = [s.get("original", "") for s in shots]
+    if shots and all(edits.get(s["id"], {}).get("line", "").strip() for s in shots):
+        confirmed = {}
+        for s in shots:
+            line = edits[s["id"]]["line"].strip()
+            if not valid_line(line, [], [], s["frames"] / 24):
+                raise ValueError(s["id"] + " 的自填台词过长或含舞台标记")
+            confirmed[s["id"]] = {"line": line, "model": "人工"}
+        return confirmed
     result = []
     writers = []
     outline = ask(

@@ -737,6 +737,35 @@ def deliver(board, cache, progress, publish):
     progress(95, "核对每镜的实际帧数、配音和剪辑时间线")
     for s in shots:
         rid = s["id"]
+        if (
+            board.get("pipeline") == "adaptive-v2"
+            and s.get("firstMethod") == "保留原讲者动作和机位"
+            and not s["video"].get("captionClean")
+        ):
+            from caption_clean import clean
+            from speaker_model import prepare_base
+
+            high = board.get("quality") == "standard"
+            base = cache.use(
+                "表演底片-v2",
+                [board["source"], s["start"], s["frames"], ratio, False]
+                + (["720p"] if high else []),
+                lambda: (
+                    prepare_base(
+                        asset(board["source"]),
+                        s["start"],
+                        s["frames"],
+                        ratio,
+                        False,
+                        high,
+                    ).name
+                ),
+            )
+            s["video"] = cache.use(
+                "原片字幕净化-v1",
+                [base, s["video"]["asset"], s["frames"]],
+                lambda: clean(base, s["video"], s["frames"]),
+            )
         key = [s["video"]["asset"], s["first"], s["frames"]]
         try:
             s["video"] = cache.use(

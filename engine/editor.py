@@ -82,16 +82,21 @@ def caption_image(path, w, h, text):
             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         ]
-        font = next(
-            (ImageFont.truetype(f, fs) for f in candidates if Path(f).is_file()),
-            ImageFont.load_default(),
-        )
-        lines = [""]
-        for ch in text:
-            if draw.textlength(lines[-1] + ch, font=font) > w * 0.86 and lines[-1]:
-                lines.append("")
-            lines[-1] += ch
-        lines = lines[:3]
+        font_path = next((f for f in candidates if Path(f).is_file()), None)
+        while True:
+            font = (
+                ImageFont.truetype(font_path, fs)
+                if font_path
+                else ImageFont.load_default(size=fs)
+            )
+            lines = [""]
+            for ch in text:
+                if draw.textlength(lines[-1] + ch, font=font) > w * 0.86 and lines[-1]:
+                    lines.append("")
+                lines[-1] += ch
+            if len(lines) <= 3 or fs <= max(10, round(min(w, h) * 0.022)):
+                break
+            fs -= 1
         y = h * 0.82 - (len(lines) - 1) * fs * 0.65
         for line in lines:
             draw.text(
