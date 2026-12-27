@@ -2,7 +2,7 @@
 
 import json, math, shutil, tempfile, wave
 from pathlib import Path
-from common import asset, probe, binary, newfile, run, size, DRAFTS, uid
+from common import asset, probe, binary, newfile, run, size, DRAFTS, uid, frames24
 from editor import caption_image
 
 FPS = 24
@@ -10,6 +10,15 @@ FPS = 24
 
 def us(frame):
     return round(frame * 1_000_000 / FPS)
+
+
+def source_span(duration, start, target_us, shot):
+    # MediaInfo (used by the draft SDK) reports whole milliseconds. Only
+    # reconcile that rounding on the source; never shorten the target timeline.
+    available = duration - start
+    if available <= 0 or target_us - available > 1000:
+        raise ValueError(f"{shot} 的剪辑出点超出素材时长")
+    return min(available, target_us)
 
 
 def normalized(rows):
@@ -95,10 +104,17 @@ def finish(rows, ratio):
                 if not target.exists():
                     shutil.copyfile(p, target)
                 tr = jy.Timerange(us(at), us(at + n) - us(at))
+                material = jy.VideoMaterial(str(target))
+                start_us = round(start * 1e6)
                 v = jy.VideoSegment(
-                    str(target),
+                    material,
                     tr,
-                    source_timerange=jy.Timerange(round(start * 1e6), tr.duration),
+                    source_timerange=jy.Timerange(
+                        start_us,
+                        source_span(
+                            material.duration, start_us, tr.duration, c["sourceId"]
+                        ),
+                    ),
                     volume=1.0 if c["audio"] and not c["voicePath"] else 0.0,
                 )
                 if fade:
@@ -119,9 +135,20 @@ def finish(rows, ratio):
                     au = materials / vp.name
                     if not au.exists():
                         shutil.copyfile(vp, au)
+                    voice = jy.AudioMaterial(str(au))
                     script.add_segment(
                         jy.AudioSegment(
-                            str(au), tr, source_timerange=jy.Timerange(0, tr.duration)
+                            voice,
+                            tr,
+                            source_timerange=jy.Timerange(
+                                0,
+                                source_span(
+                                    voice.duration,
+                                    0,
+                                    tr.duration,
+                                    c["sourceId"] + " 配音",
+                                ),
+                            ),
                         ),
                         "New Dialogue",
                     )
@@ -247,6 +274,8 @@ def finish(rows, ratio):
         "\n\n".join(subtitles) + "\n", encoding="utf-8"
     )
     total = sum(c["frames"] for c in clips)
+    if frames24(video) != total:
+        raise ValueError(f"合成成片帧数与时间线不符，应为 {total} 帧")
     pack = {
         "version": 1,
         "fps": FPS,

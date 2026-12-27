@@ -4,7 +4,7 @@ import os, time, secrets, tempfile, asyncio, json
 import aiohttp
 from pathlib import Path
 import httpx
-from common import newfile, run, binary
+from common import newfile, run, binary, asset, frames24
 
 BASE = os.environ.get("COMFY_URL", "http://127.0.0.1:8188").rstrip("/")
 CKPT = os.environ.get("COMFY_CHECKPOINT", "sd15.safetensors")
@@ -148,30 +148,109 @@ async def wait_prompt(job, client_id, progress):
                 await socket.close()
 
 
-def encode_frames(td, frames, seconds, result):
-    # Hold the tail for interpolation look-ahead; trim to the planned runtime.
-    run(
-        [
-            binary("ffmpeg"),
-            "-v",
-            "error",
-            "-framerate",
-            str(frames / seconds),
-            "-i",
-            str(Path(td) / "%04d.png"),
-            "-vf",
-            "tpad=stop_mode=clone:stop_duration=2,minterpolate=fps=24:mi_mode=mci:mc_mode=aobmc:me_mode=bidir",
-            "-t",
-            str(seconds),
-            "-pix_fmt",
-            "yuv420p",
-            "-c:v",
-            "libx264",
-            "-movflags",
-            "+faststart",
-            str(result),
-        ]
+def _encode_motion(source, samples, target, result, png=False):
+    # Place both endpoints on the output grid. minterpolate needs look-ahead
+    # in INPUT frames: two seconds can be less than one frame on long previews.
+    if target < 1 or samples < 1:
+        raise ValueError("运动片至少需要一帧")
+    rate = f"{24 * max(1, samples - 1)}/{max(1, target - 1)}"
+    vf = (
+        "tpad=stop_mode=clone:stop=3,minterpolate=fps=24:mi_mode=mci:mc_mode=aobmc:me_mode=bidir"
+        if min(samples, target) > 1
+        else "fps=24,tpad=stop_mode=clone:stop=-1"
     )
+    try:
+        run(
+            [
+                binary("ffmpeg"),
+                "-v",
+                "error",
+                "-framerate" if png else "-r",
+                rate if min(samples, target) > 1 else "24",
+                "-i",
+                str(source),
+                "-vf",
+                vf,
+                "-frames:v",
+                str(target),
+                "-an",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:v",
+                "libx264",
+                "-movflags",
+                "+faststart",
+                str(result),
+            ]
+        )
+        actual = frames24(result)
+        if actual != target:
+            raise ValueError(f"运动片时长校验失败：需要 {target} 帧，实际 {actual} 帧")
+    except Exception:
+        result.unlink(missing_ok=True)
+        raise
+
+
+def encode_frames(td, frames, seconds, result):
+    _encode_motion(
+        Path(td) / "%04d.png", frames, max(1, round(seconds * 24)), result, png=True
+    )
+
+
+def lock_opening(td, first, width, height):
+    from PIL import Image, ImageOps
+
+    with Image.open(first) as im:
+        ImageOps.fit(
+            im.convert("RGB"), (width, height), method=Image.Resampling.LANCZOS
+        ).save(Path(td, "0000.png"))
+
+
+def cached_pngs(info, td):
+    """Read existing ComfyUI outputs only. History can be empty after a restart."""
+    job = info.get("workflowId")
+    if not job:
+        return False
+    try:
+        with httpx.Client(base_url=BASE, timeout=5) as c:
+            history = c.get("/history/" + job).raise_for_status().json()
+            imgs = history[job]["outputs"]["7"]["images"]
+            if not imgs or len(imgs) != info["frames"]:
+                return False
+            for i, item in enumerate(imgs):
+                data = (
+                    c.get(
+                        "/view",
+                        params={k: item[k] for k in ("filename", "subfolder", "type")},
+                    )
+                    .raise_for_status()
+                    .content
+                )
+                if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+                    return False
+                Path(td, f"{i:04}.png").write_bytes(data)
+        return True
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        return False
+
+
+def align_cached_motion(info, first, target):
+    source = asset(info["asset"])
+    count = frames24(source)
+    if count == target:
+        return info
+    out = newfile("mp4")
+    with tempfile.TemporaryDirectory() as td:
+        if cached_pngs(info, td):
+            lock_opening(td, asset(first), info["width"], info["height"])
+            encode_frames(td, info["frames"], target / 24, out)
+            method = "从原运动帧重新编码"
+        else:
+            # Private model history can expire; keep the cached motion and both
+            # endpoints, without asking the model to generate a different shot.
+            _encode_motion(source, count, target, out)
+            method = "从缓存视频按帧重定时"
+    return {**info, "asset": out.name, "encodedFrames": target, "conformMethod": method}
 
 
 def generate(
@@ -281,14 +360,7 @@ def generate(
                 for i, v in enumerate(imgs):
                     Path(td, f"{i:04}.png").write_bytes(fetch(v))
                 if lock_first and image:
-                    from PIL import Image, ImageOps
-
-                    first = ImageOps.fit(
-                        Image.open(image).convert("RGB"),
-                        (w, h),
-                        method=Image.Resampling.LANCZOS,
-                    )
-                    first.save(Path(td, "0000.png"))
+                    lock_opening(td, image, w, h)
                 encode_frames(td, frames, seconds, result)
         return {
             "asset": result.name,

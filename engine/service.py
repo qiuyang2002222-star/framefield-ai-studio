@@ -235,12 +235,10 @@ async def submit(kind: str, r: Request):
     if not isinstance(d, dict):
         raise HTTPException(400)
     if kind == "remix":
-        import hashlib
+        from remix import request_signature as signature_for
 
-        request_signature = hashlib.sha256(
-            json.dumps(d, sort_keys=True, ensure_ascii=False).encode()
-        ).hexdigest()
         request_id = str(d.get("requestId", ""))
+        request_signature = signature_for(d, request_id)
         project = str(d.get("project", ""))
         if not re.fullmatch(r"[a-f0-9-]{36}", request_id) or not re.fullmatch(
             r"[a-f0-9-]{36}", project
@@ -293,13 +291,20 @@ async def submit(kind: str, r: Request):
                     max(0.12, min(0.9, float(d.get("threshold", 0.5)))),
                 )
             elif kind == "remix":
-                from remix import execute
+                from remix import execute, deliver, Cache, delivery_checkpoint
 
                 def publish(board):
                     state["snapshot"] = board
                     write(j, state)
 
-                out = execute(d, update, publish)
+                board = delivery_checkpoint(d, JOBS)
+                if board is None:
+                    out = execute(d, update, publish)
+                else:
+                    cache = Cache(project)
+                    cache.stats["已完成镜头"] = {"new": 0, "reuse": len(board["shots"])}
+                    publish(board)
+                    out = deliver(board, cache, update, publish)
                 state.pop("snapshot", None)
             elif kind == "shot-prompts":
                 out = post.compile_shot(d, update)
@@ -336,6 +341,8 @@ async def submit(kind: str, r: Request):
                 )
             state.update(status="succeeded", percent=100, message="已完成", result=out)
         except Exception as e:
+            if kind == "remix" and state.get("percent", 0) >= 95:
+                state["errorStage"] = "delivery"
             state.update(status="failed", message=str(e)[:600] or type(e).__name__)
         finally:
             write(j, state)

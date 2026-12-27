@@ -49,6 +49,32 @@ def run(args, timeout=300):
     return r.stdout
 
 
+def frames24(path):
+    """Inspect the actual indexed picture track in an MP4 created by this engine."""
+    stream = json.loads(
+        run(
+            [
+                binary("ffprobe"),
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=nb_frames,avg_frame_rate",
+                "-of",
+                "json",
+                str(path),
+            ]
+        )
+    )["streams"]
+    if not stream or stream[0].get("avg_frame_rate") != "24/1":
+        raise ValueError("编码后的运动片不是 24 fps")
+    count = str(stream[0].get("nb_frames", ""))
+    if not count.isdigit() or int(count) < 1:
+        raise ValueError("无法核对运动片的实际帧数")
+    return int(count)
+
+
 def probe(p):
     j = json.loads(
         run(

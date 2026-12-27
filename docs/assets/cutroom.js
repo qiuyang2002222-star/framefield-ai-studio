@@ -78,6 +78,21 @@ export function shotInfo(p) {
 function rowsOf(p) {
   return A(p).board?.shots || p.reel?.rows || [];
 }
+function deliveryFailure(a) {
+  if (a.job || !a.error) return false;
+  if (a.errorStage === "delivery") return true;
+  // Older saved projects have only the progress, snapshot and opaque MCP error.
+  return (
+    a.percent >= 95 &&
+    /TaskGroup|剪辑入点或出点超出素材|剪辑交付失败/.test(a.error) &&
+    !!a.board?.shots?.length &&
+    a.board.shots.every((s) => s.video?.asset && s.voice?.asset)
+  );
+}
+function retryDelivery(p) {
+  const a = A(p);
+  return deliveryFailure(a) && (!a.submitted || a.submitted === settingsKey(p));
+}
 export function cutroom(p, { esc }, selected) {
   const a = A(p),
     board = a.board,
@@ -112,8 +127,12 @@ export function cutroom(p, { esc }, selected) {
     line = s?.line || "",
     str = s?.evidence?.layers || [],
     slots = board?.slots || {};
+  const deliveryError = deliveryFailure(a),
+    retryCut = retryDelivery(p);
   const summary = a.error
-    ? "需要处理"
+    ? deliveryError
+      ? "剪辑交付未完成 · 分镜及配音已保存"
+      : "需要处理"
     : live
       ? a.message || "等待制作机"
       : finished
@@ -290,9 +309,13 @@ export function cutroom(p, { esc }, selected) {
           ? dirty
             ? "应用修改并重新出片"
             : "播放已完成的成片"
-          : a.error
-            ? "继续一键改编"
-            : "一键改编成片",
+          : retryCut
+            ? "重试剪辑交付"
+            : deliveryError
+              ? "按新设置重新出片"
+              : a.error
+                ? "继续一键改编"
+                : "一键改编成片",
       "cr-primary",
       live && !disconnected ? 'disabled aria-disabled="true"' : "",
     ) +
@@ -309,8 +332,20 @@ export function cutroom(p, { esc }, selected) {
     "</small></div>" +
     (a.error
       ? '<div class="cr-problem">' +
-        esc(a.error) +
-        ' <a href="../engine-help.html" target="_blank" rel="noreferrer">查看制作机说明 ↗</a></div>'
+        esc(
+          deliveryError && /unhandled errors in a TaskGroup/.test(a.error)
+            ? "上次在合成成片或写入草稿时中断。"
+            : a.error,
+        ) +
+        (retryCut
+          ? " 将复用已生成的镜头和配音，核对帧数并完成交付。"
+          : !deliveryError &&
+              /未连接|连接码|连不到|本地网络|制作机.*安装|模型.*就绪|制作机说明/.test(
+                a.error,
+              )
+            ? ' <a href="../engine-help.html" target="_blank" rel="noreferrer">查看制作机说明 ↗</a>'
+            : "") +
+        "</div>"
       : "") +
     '<div class="cr-path"><span>取首帧 / 抠素材</span><span>改台词 / 配音</span><span>生成 / 剪成片</span></div>' +
     (finished
@@ -472,7 +507,9 @@ async function connectForRun() {
   if (!caps.remix?.available)
     throw Error("已连接制作机，但缺少资产提取模型。请按制作机说明完成安装。");
   if (!caps.comfy?.video || !caps.localPlanner)
-    throw Error("制作机已启动，视频模型或本地编剧尚未就绪。请稍候重试；若持续未就绪，请查看制作机说明。");
+    throw Error(
+      "制作机已启动，视频模型或本地编剧尚未就绪。请稍候重试；若持续未就绪，请查看制作机说明。",
+    );
   return caps;
 }
 export function resumeRoom(p, h) {
@@ -517,6 +554,8 @@ export async function follow(p, h) {
       if (j.status === "succeeded" || j.status === "failed") {
         delete a.job;
         if (j.status === "succeeded") {
+          delete a.failedJob;
+          delete a.errorStage;
           const unchanged = a.submitted === settingsKey(p);
           if (!p.reel && p.mode !== "demo") {
             p.reel = {
@@ -537,7 +576,11 @@ export async function follow(p, h) {
           a.lastSettings = unchanged ? settingsKey(p) : a.submitted;
           a.preview = "film";
           a.error = "";
-        } else a.error = j.message;
+        } else {
+          a.error = j.message;
+          a.errorStage = j.errorStage || "";
+          a.failedJob = id;
+        }
         h.save();
         h.draw();
         return;
@@ -677,8 +720,10 @@ export async function roomAction(op, p, sel, h, b) {
   }
   if (submitting.has(p.id)) return;
   submitting.add(p.id);
+  const retryCut = retryDelivery(p);
   try {
-    await connectForRun();
+    if (retryCut) await connectCompanion();
+    else await connectForRun();
     const key = sourceKey(p);
     if (a.source?.key !== key) {
       a.message = "读取参考视频…";
@@ -712,6 +757,7 @@ export async function roomAction(op, p, sel, h, b) {
       shots: shotInfo(p),
       edits: a.edits || {},
       seed: p.look?.seed ?? 731,
+      ...(retryCut ? { retryDelivery: a.failedJob || true } : {}),
     });
     a.job = job.id;
     a.submitted = sig;

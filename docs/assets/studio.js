@@ -6,7 +6,7 @@ import {
   roomLibrary,
   follow as followRemix,
   settingsKey as remixSettingsKey,
-} from "./cutroom.js?rev=link1";
+} from "./cutroom.js?rev=finish2";
 import { connectCompanion } from "./companion-link.js?rev=link1";
 import { postAction } from "./post-ui.js?rev=cutroom5";
 import {

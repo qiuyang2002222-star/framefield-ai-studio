@@ -70,6 +70,29 @@ test("four modes remain independent; source reference still works when only a UR
   for (const taskType of ["idea", "manual", "director"])
     assert.equal(isRoom({ ...p, taskType }), false);
 });
+
+test("a 96% failure on a saved eight-shot project offers delivery retry instead of setup; new edits require rerender", () => {
+  const p = fixture();
+  p.auto = {
+    percent: 96,
+    error: "unhandled errors in a TaskGroup (1 sub-exception)",
+    board: {
+      shots: p.reel.rows.map((r) => ({
+        ...r,
+        original: r.voice,
+        voice: { asset: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.wav" },
+        video: { asset: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.mp4" },
+      })),
+      slots: {},
+    },
+  };
+  p.auto.submitted = settingsKey(p);
+  const html = cutroom(p, { esc: String }, 0);
+  assert.match(html, /重试剪辑交付/);
+  assert.doesNotMatch(html, /TaskGroup|查看制作机说明/);
+  p.auto.brief = "把场景改成咖啡馆";
+  assert.match(cutroom(p, { esc: String }, 0), /按新设置重新出片/);
+});
 test("editing the reviewed script changes the next render without changing the original shot windows", () => {
   const p = fixture();
   const before = settingsKey(p);

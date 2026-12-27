@@ -26,6 +26,55 @@ def digest(x):
     ).hexdigest()
 
 
+def request_signature(data, request_id):
+    # Keep the wire signature used by already-saved projects. A delivery retry
+    # is a routing hint, not a change to the user's generation settings.
+    payload = {k: v for k, v in data.items() if k != "retryDelivery"}
+    payload["requestId"] = request_id
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
+
+
+def delivery_checkpoint(data, jobs):
+    hint = data.get("retryDelivery")
+    if hint is True:  # Older clients persisted the board but not the failed job id.
+        candidates = sorted(
+            jobs.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True
+        )
+    elif isinstance(hint, str) and re.fullmatch(r"[a-f0-9-]{36}", hint):
+        candidates = [jobs / (hint + ".json")]
+    else:
+        return None
+    for path in candidates:
+        try:
+            job = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if (
+            job.get("kind") != "remix"
+            or job.get("project") != data.get("project")
+            or job.get("status") != "failed"
+            or job.get("percent", 0) < 95
+            or request_signature(data, job["id"]) != job.get("requestSignature")
+        ):
+            continue
+        board = job.get("snapshot") or {}
+        shots = board.get("shots") or []
+        if (
+            shots
+            and all(
+                s.get("video", {}).get("asset")
+                and s.get("voice", {}).get("asset")
+                and s.get("first")
+                for s in shots
+            )
+            and resources(board)
+        ):
+            return board
+    return None
+
+
 def resources(x):
     if isinstance(x, dict):
         return all(resources(v) for v in x.values())
@@ -533,7 +582,6 @@ def execute(d, progress, publish):
                 cache.use("生成替身-v2", [anchor["cutout"], design, asset_seed], make)
             )
         report(22 + int(23 * (n + 1) / max(1, len(usable))), k + " 替换资产已保存")
-    cuts = []
     auto_lines = []
     for i, s in enumerate(shots):
         rid = s["id"]
@@ -678,20 +726,39 @@ def execute(d, progress, publish):
             animate,
         )
         s["stage"] = "片段就绪"
+        report(lo + span, rid + " 已完成")
+    return deliver(board, cache, progress, publish)
+
+
+def deliver(board, cache, progress, publish):
+    shots, slots, ratio = board["shots"], board["slots"], board["ratio"]
+    cuts = []
+    board["stats"] = cache.stats
+    progress(95, "核对每镜的实际帧数、配音和剪辑时间线")
+    for s in shots:
+        rid = s["id"]
+        key = [s["video"]["asset"], s["first"], s["frames"]]
+        try:
+            s["video"] = cache.use(
+                "按帧校准运动片",
+                key,
+                lambda: comfy.align_cached_motion(s["video"], s["first"], s["frames"]),
+            )
+        except (OSError, ValueError) as e:
+            raise ValueError(f"{rid} 运动片校准失败：{e}") from e
         cuts.append(
             {
                 "sourceId": rid,
                 "asset": s["video"]["asset"],
                 "start": 0,
                 "frames": s["frames"],
-                "caption": line,
+                "caption": s["line"],
                 "mute": True,
                 "voiceAsset": s["voice"]["asset"],
                 "join": "cut",
             }
         )
-        report(lo + span, rid + " 已完成")
-    report(95, "合成新配音、字幕和视频轨")
+    publish(board)
 
     def final():
         return asyncio.run(
@@ -732,5 +799,6 @@ def execute(d, progress, publish):
         pack,
     )
     board["stats"] = cache.stats
-    report(99, "成片、配音和草稿已保存")
+    progress(99, "成片、配音和草稿已保存")
+    publish(board)
     return board

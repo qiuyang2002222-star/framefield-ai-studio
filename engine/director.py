@@ -283,6 +283,25 @@ def plan(d, progress):
 
 
 async def edit_tools(rows, ratio, progress, conform=False):
+    try:
+        return await _edit_tools(rows, ratio, progress, conform)
+    except ExceptionGroup as group:
+
+        def leaves(e):
+            if isinstance(e, BaseExceptionGroup):
+                for child in e.exceptions:
+                    yield from leaves(child)
+            else:
+                detail = (
+                    str(e).removeprefix("Error executing tool conform_reel: ").strip()
+                )
+                yield detail or type(e).__name__
+
+        reason = "；".join(dict.fromkeys(leaves(group)))[:450]
+        raise ValueError("剪辑交付失败：" + reason) from group
+
+
+async def _edit_tools(rows, ratio, progress, conform):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
