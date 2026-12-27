@@ -3,11 +3,9 @@
 import argparse, json
 from datetime import datetime, timezone
 from PIL import Image
-import numpy as np, cv2
 from common import asset, frames24
 from model_install import BASE
 from adaptive import video_qc
-from speaker_model import faces
 import visual_models as models
 
 
@@ -32,15 +30,9 @@ def inference(model, reference):
             reference,
             "a single fictional adult presenter, navy jacket, short hair, centered natural face, editorial photograph, consistent studio lighting",
             731,
+            character=True,
         )
-        out = Image.open(asset(v["image"])).convert("RGB")
-        seen = faces(cv2.cvtColor(np.asarray(out), cv2.COLOR_RGB2BGR))
-        q = {
-            "faceCount": len(seen),
-            "resolution": list(out.size),
-            "status": "pass" if len(seen) == 1 else "review",
-            "reason": "仅验证可见单人脸、分辨率及真实 ComfyUI 输出",
-        }
+        q = v["imageQC"]
     return v, q
 
 

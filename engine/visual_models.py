@@ -60,7 +60,24 @@ def graph_frames(image, build, output, progress):
         return job, result
 
 
-def portrait(input_handle, prompt, seed, progress=lambda *a: None):
+def single_actor_check(path):
+    import cv2
+    from speaker_model import faces
+
+    with Image.open(path) as src:
+        im = src.convert("RGB")
+    count = len(faces(cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2BGR)))
+    return {
+        "faceCount": count,
+        "resolution": list(im.size),
+        "status": "pass" if count == 1 else "review",
+        "reason": "单人脸与尺寸检查通过"
+        if count == 1
+        else f"设计图检测到 {count} 张脸，不能作为单讲者驱动图",
+    }
+
+
+def portrait(input_handle, prompt, seed, progress=lambda *a: None, *, character=False):
     def graph(fn):
         return {
             "1": N("CheckpointLoaderSimple", ckpt_name=XL),
@@ -87,16 +104,46 @@ def portrait(input_handle, prompt, seed, progress=lambda *a: None):
                 positive=["5", 0],
                 negative=["6", 0],
                 latent_image=["4", 0],
-                denoise=0.48,
+                denoise=0.76 if character else 0.48,
             ),
             "8": N("VAEDecode", samples=["7", 0], vae=["1", 2]),
             "9": N("SaveImage", images=["8", 0], filename_prefix="Framefield/actor-xl"),
         }
 
-    job, imgs = graph_frames(asset(input_handle), graph, "9", progress)
+    reference = asset(input_handle)
+    if character:
+        # Fill the target canvas before ComfyUI scales it: centre cropping a tall
+        # isolated person to 4:5 can cut off the face entirely.
+        from caption_clean import words, repair_strip
+
+        im = Image.open(reference).convert("RGB")
+        rgb = np.asarray(im).copy()
+        try:
+            bands = [
+                (max(0, y - 0.012), min(1, y + h + 0.012))
+                for t, (x, y, w, h) in words(rgb[:, :, ::-1].copy())
+                if y > 0.55 and h < 0.12 and w > 0.18 and len(t.strip()) >= 2
+            ]
+        except (ImportError, ValueError):
+            bands = []
+        if bands:
+            bgr = rgb[:, :, ::-1].copy()
+            repair_strip(bgr, bands)
+            im = Image.fromarray(bgr[:, :, ::-1])
+        fitted = ImageOps.contain(im, (496, 624), Image.Resampling.LANCZOS)
+        canvas = Image.new("RGB", (512, 640), (185, 190, 188))
+        canvas.paste(fitted, ((512 - fitted.width) // 2, (640 - fitted.height) // 2))
+        reference = newfile("png")
+        canvas.save(reference)
+    job, imgs = graph_frames(reference, graph, "9", progress)
     p = newfile("png")
     p.write_bytes(imgs[0])
-    return {"image": p.name, "model": "SDXL Turbo img2img", "workflow": job}
+    return {
+        "image": p.name,
+        "model": "SDXL Turbo img2img",
+        "workflow": job,
+        **({"imageQC": single_actor_check(p)} if character else {}),
+    }
 
 
 def illustration(handle):

@@ -260,7 +260,7 @@ def actor_design(anchor, m, mode, brief, seed, cache, progress):
             )["prompt"],
         )
         d = cache.use(
-            "SDXL角色图生图-v2",
+            "SDXL角色图生图-v3",
             [neutral, subject, seed],
             lambda: vis.portrait(
                 neutral,
@@ -269,8 +269,12 @@ def actor_design(anchor, m, mode, brief, seed, cache, progress):
                 + ", front view, photographic studio character reference, realistic anatomy",
                 seed,
                 progress,
+                character=True,
             ),
         )
+        q = d.get("imageQC") or vis.single_actor_check(asset(d["image"]))
+        if q["status"] != "pass":
+            raise ValueError(q["reason"] + "。请更换单人参考图或角色造型后重试。")
     else:
         d = cache.use("角色图生图-插画-v2", neutral, lambda: vis.illustration(neutral))
 
