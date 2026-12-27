@@ -27,4 +27,4 @@ if [[ ! -x "$root_dir/llama/llama-b13721/llama-server" ]];then
  curl --retry 2 -fLsS https://github.com/ggml-org/llama.cpp/releases/download/b13721/llama-b13721-bin-macos-arm64.tar.gz -o "$root_dir/llama/release.tgz"
  (cd "$root_dir/llama" && printf '%s  %s\n' 0eda63d9a9d1753cde83c7441f32f4dab3d63b7834a1c58cfa5655a7eebfeb3b release.tgz | shasum -a 256 -c - && tar -xzf release.tgz)
 fi
-exec "$py" "$here/start.py"
+exec "$py" "$here/background-macos.py" start

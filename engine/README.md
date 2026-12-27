@@ -10,7 +10,7 @@
 
 同一套队列驱动网页和 CLI。浏览器负责原片监看、字幕校对和任务状态；制作机负责生成、语言规划、剪映草稿与 MP4。方舟适配器仅能访问聊天接口，生成失败不会回退到方舟图片或视频服务。
 
-**本机入口：** http://127.0.0.1:4188/studio/ 。公开 Pages 项目保存在该浏览器来源下。要保留原项目，可以在原页面「模型与运行」粘贴 http://127.0.0.1:4188/pair 的连接码；浏览器若限制本地网络，直接使用本机中台并导入含附件的任务单。
+**本机入口：** http://127.0.0.1:4188/studio/ 。公开 Pages 中的项目留在原浏览器。点击「一键改编成片」会先检查当前电脑上的制作机。离线时在页内显示恢复说明；首次连通时打开本机授权窗口，确认后继续原任务。浏览器限制弹窗时可使用连接码；访问本地网络本身需获得浏览器允许。
 
 | 能力 | 实际实现 | 输入 / 输出 |
 | --- | --- | --- |
@@ -20,7 +20,9 @@
 | 导演规划 | 本机 llama.cpp / Qwen2.5，或通过本机代理接 DeepSeek、方舟文本接口 | 目标、素材名和时长 → 可审核、有界的镜头清单；文本规划器不声称看到视频内容 |
 | 剪映 | 自建 **Framefield Jianying MCP**（非剪映官方服务），使用 MCP SDK stdio 和 pyJianYingDraft | 创建新的草稿，含独立视频和字幕轨；另一个工具用 FFmpeg 输出可播放 MP4，不依赖桌面剪映自动导出 |
 
-Apple Silicon 上需 FFmpeg / ffprobe、Python 3 与 git。首次运行 `bash engine/install-macos.sh` 安装独立环境，约 5GB 模型权重另加运行依赖。之后只需 `"$HOME/Library/Application Support/Framefield/engine/venv/bin/python" engine/start.py`。模型下载和生成均发生在本地制作机。默认只监听回环地址：制作引擎 4188、ComfyUI 8188、llama.cpp 8093。退出启动程序会关闭它启动的服务；不会关闭之前存在的服务。工作数据在 `~/Library/Application Support/Framefield/engine/`，可用 `FRAMEFIELD_ENGINE_HOME` 更改。跨电脑打开草稿时可能需要在剪映中重连 ZIP 内 materials。输出是新草稿，不会修改用户已有草稿。
+Apple Silicon 上需 FFmpeg / ffprobe、Python 3 与 git。首次运行 `bash engine/install-macos.sh` 安装环境与权重，并将制作机注册为当前用户的 macOS 登录服务（无需 sudo）。已安装模型的旧版只需在新版项目目录运行 `python3 engine/background-macos.py start`。服务不依赖终端或 TRAE 会话。程序快照、模型、日志和素材在 `~/Library/Application Support/Framefield/engine/`；也可通过 `FRAMEFIELD_ENGINE_HOME` 指定目录。启动器只管理回环端口：制作引擎 4188、ComfyUI 8188、llama.cpp 8093。
+
+用 `python3 engine/background-macos.py status` 查看登录服务；`stop` 会停止制作机并取消登录启动，保留素材和模型。升级时，先等现有任务结束，再从新版项目目录依次执行 `stop` 和 `start` 以刷新程序快照。[启动与连接说明](../docs/engine-help.html)。跨电脑打开草稿时可能需要在剪映中重连 ZIP 内 materials。输出是新草稿，不会修改用户已有草稿。
 
 **CLI：** `python3 engine/cli.py health`；`python3 engine/cli.py upload reference.mp4`；`python3 engine/cli.py image image.json --wait`。生图任务 JSON 示例：`{"prompt":"a single green citrus soda can on a cream shelf, soft daylight","ratio":"16:9","seed":42}`。视频任务需要另加 `image`（引擎生成或上传的素材 ID）、`seconds`。小尺寸连通性试跑可设 `quick:true`，不能用来判断正式画质。任务结果返回工作流 ID 和可下载的素材 ID。自动导演由 `plan` 和 `direct` 两个持久任务组成，UI 支持一键串联、刷新续查。
 

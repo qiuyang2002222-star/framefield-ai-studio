@@ -958,9 +958,51 @@ textarea:focus-visible {
   font-size: 12px;
   color: var(--muted);
 }
-.cr-example-evidence { margin-top: 12px; }
-.cr-example-evidence summary { cursor: pointer; }
-.cr-example-evidence img { display: block; width: 100%; height: auto; margin-top: 8px; }
+.cr-example-evidence {
+  margin-top: 12px;
+}
+.cr-example-evidence summary {
+  cursor: pointer;
+}
+.cr-connection {
+  width: min(500px, calc(100vw - 32px));
+  padding: 0;
+  color: #d7e7e9;
+  background: #112026;
+  border: 1px solid #385059;
+}
+.cr-connection::backdrop {
+  background: #071014bf;
+}
+.cr-connection .modalbody {
+  padding: 20px;
+}
+.cr-connection p {
+  margin: 0 0 16px;
+  line-height: 1.65;
+}
+.cr-connection details,
+.cr-connection small {
+  display: block;
+  margin-top: 16px;
+}
+.cr-connection details[hidden] {
+  display: none;
+}
+.cr-connection label,
+.cr-connection input {
+  display: block;
+  margin: 8px 0;
+}
+.cr-connection a {
+  color: #80e8da;
+}
+.cr-example-evidence img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 8px;
+}
 .projecthead > div:first-child {
   min-width: 0;
   flex: 1;

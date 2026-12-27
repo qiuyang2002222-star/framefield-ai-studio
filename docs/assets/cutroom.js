@@ -1,5 +1,4 @@
 import {
-  engineLink,
   connectedEngine,
   request,
   queue,
@@ -8,6 +7,7 @@ import {
 } from "./engine-client.js?rev=cutroom5";
 import { sourceBlob } from "./reel-media.js?rev=cutroom5";
 import { stamp } from "./reel.js?rev=cutroom5";
+import { connectCompanion } from "./companion-link.js?rev=link1";
 export const isRoom = (p) =>
   (p.taskType || "remix") === "remix" &&
   (p.mode === "demo" ||
@@ -310,7 +310,7 @@ export function cutroom(p, { esc }, selected) {
     (a.error
       ? '<div class="cr-problem">' +
         esc(a.error) +
-        ' <a href="http://127.0.0.1:4188/studio/?mode=remix" target="_blank" rel="noreferrer">打开本机剪辑室 ↗</a></div>'
+        ' <a href="../engine-help.html" target="_blank" rel="noreferrer">查看制作机说明 ↗</a></div>'
       : "") +
     '<div class="cr-path"><span>取首帧 / 抠素材</span><span>改台词 / 配音</span><span>生成 / 剪成片</span></div>' +
     (finished
@@ -467,61 +467,13 @@ function fileExt(f) {
     (f.type.includes("png") ? "png" : "jpg")
   );
 }
-async function localReady() {
-  const caps = await engineLink();
-  if (!caps.remix?.available)
-    throw Error("本机制作机尚未安装资产提取模型，请更新并启动引擎。");
-  return caps;
-}
 async function connectForRun() {
-  if (
-    connectedEngine() ||
-    ["http://127.0.0.1:4188", "http://localhost:4188"].includes(location.origin)
-  )
-    return localReady();
-  const nonce = crypto.randomUUID(),
-    origin = "http://127.0.0.1:4188",
-    tab = window.open(
-      origin +
-        "/pair?to=" +
-        encodeURIComponent(location.origin) +
-        "&nonce=" +
-        nonce,
-      "framefield-pair",
-      "popup,width=520,height=340",
-    );
-  if (!tab)
-    throw Error(
-      "浏览器拦截了本机连接窗口。请允许弹窗，或点击「制作机连接」打开本机编辑器。",
-    );
-  await new Promise((ok, no) => {
-    const clean = () => {
-        clearTimeout(timer);
-        window.removeEventListener("message", message);
-      },
-      timer = setTimeout(() => {
-        clean();
-        no(Error("未连接本机。请打开本机编辑器，或从制作机连接面板配对。"));
-      }, 75000);
-    async function message(e) {
-      if (
-        e.origin !== origin ||
-        e.source !== tab ||
-        e.data?.type !== "framefield-pair" ||
-        e.data.nonce !== nonce
-      )
-        return;
-      clean();
-      try {
-        await engineLink(e.data.code);
-        ok();
-      } catch (err) {
-        no(err);
-      }
-    }
-    window.addEventListener("message", message);
-  });
-  return localReady();
+  const caps = await connectCompanion();
+  if (!caps.remix?.available)
+    throw Error("已连接制作机，但缺少资产提取模型。请按制作机说明完成安装。");
+  if (!caps.comfy?.video || !caps.localPlanner)
+    throw Error("制作机已启动，视频模型或本地编剧尚未就绪。请稍候重试；若持续未就绪，请查看制作机说明。");
+  return caps;
 }
 export function resumeRoom(p, h) {
   const a = A(p);
@@ -686,7 +638,7 @@ export async function roomAction(op, p, sel, h, b) {
         const k = isAsset ? "image" : "first",
           file = data[k];
         if (file?.size) {
-          await localReady();
+          await connectCompanion();
           next[k] = (
             await upload(file, fileExt(file).replace("jpeg", "jpg"))
           ).asset;
@@ -705,7 +657,7 @@ export async function roomAction(op, p, sel, h, b) {
   }
   if (op !== "start") return;
   if (a.job) {
-    await connectForRun();
+    await connectCompanion();
     a.error = "";
     void follow(p, h);
     return;
@@ -772,6 +724,7 @@ export async function roomAction(op, p, sel, h, b) {
     h.draw();
     void follow(p, h);
   } catch (e) {
+    if (e.name === "AbortError") return;
     a.error = e.message;
     h.save();
     h.draw();

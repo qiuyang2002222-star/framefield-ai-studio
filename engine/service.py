@@ -115,6 +115,12 @@ def pair(to: str = "", nonce: str = ""):
     )
 
 
+@app.get("/engine/ping")
+def ping():
+    # Public identity only. Capabilities, sessions, uploads and jobs keep their own access rules.
+    return {"service": "framefield-companion", "protocol": 1}
+
+
 @app.get("/engine/health")
 def health(r: Request):
     auth(r)

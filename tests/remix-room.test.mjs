@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { probeCompanion } from "../docs/assets/companion-link.js";
 import {
   cutroom,
   isRoom,
@@ -77,4 +78,32 @@ test("editing the reviewed script changes the next render without changing the o
   const row = shotInfo(p)[1];
   assert.match(row.context, /咖啡师打开一罐橙汁/);
   assert.deepEqual([row.start, row.end], [6, 12]);
+});
+
+test("a refused connection gives in-page recovery and a subsequent check can succeed without a session", async () => {
+  await assert.rejects(
+    probeCompanion(async () => {
+      throw new TypeError("Failed to fetch");
+    }),
+    /启动制作机/,
+  );
+  await probeCompanion(async (url, options) => {
+    assert.equal(url, "http://127.0.0.1:4188/engine/ping");
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.cache, "no-store");
+    assert.equal(options.headers, undefined);
+    return Response.json({ service: "framefield-companion", protocol: 1 });
+  });
+});
+
+test("unrelated or older listeners on the expected port are not offered for pairing", async () => {
+  for (const response of [
+    new Response("<html>other server</html>"),
+    Response.json({ service: "some-server", protocol: 1 }),
+    new Response(null, { status: 404 }),
+  ])
+    await assert.rejects(
+      probeCompanion(async () => response),
+      /没有识别到兼容/,
+    );
 });

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>启动与连接制作机 · Framefield</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      body {
+        background: #0c181d;
+        color: #deeaec;
+        font:
+          16px/1.7 system-ui,
+          sans-serif;
+        margin: 0;
+      }
+      main {
+        max-width: 660px;
+        margin: 0 auto;
+        padding: 40px 20px;
+      }
+      small,
+      a {
+        color: #7ee1d0;
+      }
+      h1 {
+        line-height: 1.3;
+      }
+      h2 {
+        margin-top: 1.8em;
+        font-size: 1.18rem;
+      }
+      pre {
+        background: #15262c;
+        padding: 12px;
+        overflow-x: auto;
+        border-left: 3px solid #65d9c3;
+      }
+      code {
+        font-size: 0.88em;
+      }
+      summary {
+        cursor: pointer;
+      }
+      a {
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <small>FRAMEFIELD / CUT ROOM</small>
+      <h1>让剪辑室找到制作机</h1>
+      <p>
+        公开剪辑室在浏览器里运行，视频生成用的是<strong>当前这台 Mac</strong
+        >上的模型。保留原项目的页面；启动制作机后，回到那个页面点「重新检查连接」。
+      </p>
+      <h2>这台 Mac 已安装制作机</h2>
+      <p>
+        新版安装后会随 macOS
+        登录启动。若刚登录，请稍等片刻再重试。已安装新版、需要手动启动时，可在终端执行：
+      </p>
+      <pre><code>"$HOME/Library/Application Support/Framefield/engine/venv/bin/python" "$HOME/Library/Application Support/Framefield/engine/runtime/engine/background-macos.py" start</code></pre>
+      <p>
+        检查通过后，点「打开本机授权窗口」，再点「允许连接并继续」。若浏览器提示访问本地网络，只有允许后网页才能使用本机模型。已启动制作机但浏览器不允许公开站访问本地网络时，也可<a
+          href="http://127.0.0.1:4188/studio/?mode=remix"
+          target="_blank"
+          rel="noreferrer"
+          >打开本机剪辑室</a
+        >。本机地址和公开站的项目分开保存。
+      </p>
+      <details>
+        <summary>旧版已装过模型，但找不到上述启动文件</summary>
+        <p>
+          在已更新到最新版的 Framefield
+          项目目录执行下面的命令；它复用原来下载的模型。若有正在生成的任务，请先等它完成，再停止旧的前台启动程序。
+        </p>
+        <pre><code>python3 engine/background-macos.py start</code></pre>
+      </details>
+      <h2>这台设备还没装过制作机</h2>
+      <p>
+        在 Apple Silicon Mac 上按<a
+          href="https://github.com/qiuyang2002222-star/framefield-ai-studio/blob/main/engine/README.md"
+          target="_blank"
+          rel="noreferrer"
+          >安装说明</a
+        >准备 FFmpeg 等依赖，在项目目录执行
+        <code>bash engine/install-macos.sh</code>。安装后用同一台 Mac
+        上的浏览器打开剪辑室。
+      </p>
+      <p>
+        手机或另一台电脑上的
+        <code>127.0.0.1</code> 都指向那台设备自己。没有制作机也可以<a
+          href="./studio/?sample=remake"
+          >直接看原片和改编样片</a
+        >。
+      </p>
+    </main>
+  </body>
+</html>
