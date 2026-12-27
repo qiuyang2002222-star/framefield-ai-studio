@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>镜头模型与验收 · Framefield</title>
+    <style>
+      body {
+        margin: 0;
+        background: #09181d;
+        color: #d8e5e4;
+        font:
+          15px/1.7 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 960px;
+        margin: auto;
+        padding: 38px 20px;
+      }
+      a,
+      small {
+        color: #75e5cf;
+      }
+      h1,
+      h2 {
+        line-height: 1.3;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 18px 0;
+      }
+      td,
+      th {
+        border-bottom: 1px solid #345056;
+        padding: 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        color: #75e5cf;
+      }
+      details {
+        margin: 14px 0;
+      }
+      code {
+        overflow-wrap: anywhere;
+      }
+      p {
+        max-width: 850px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <small>FRAMEFIELD / ROUTING</small>
+      <h1>哪种镜头，用哪个模型</h1>
+      <p>
+        默认在制作机逐镜分析。口播先写词和配音，再生成口型；图生视频适用于场景或动作镜头。保留原表演会保留演员、姿态与机位；若想换人，选“写实新角色”或“统一插画角色”，由同一角色参考图出镜，不承诺重现原片的手势。
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>素材</th>
+            <th>本机选型</th>
+            <th>验收与限制</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>单人口播</td>
+            <td>
+              SmolVLM 选人物帧，YuNet 跟踪，ComfyUI 音频驱动节点运行 Wav2Lip-GAN
+            </td>
+            <td>
+              SyncNet v2
+              独立估算有声窗口的偏移；对比上半脸稳定性。置信度不足、多人难以区分或遮挡会标记，不将音轨等长当作对口型。
+            </td>
+          </tr>
+          <tr>
+            <td>人物资产</td>
+            <td>
+              SAM 2.1 分割，RMBG-1.4 辅助；SDXL Turbo 写实图生图，AnimeGANv2
+              插画图生图，TripoSR 单图重建
+            </td>
+            <td>
+              从同一个彩色网格生成正、侧、背和透视图并导出
+              GLB。背面是推断，可见服饰细节应以原帧为准。权重不全时明确标出未生成。
+            </td>
+          </tr>
+          <tr>
+            <td>产品展示</td>
+            <td>Depth Anything V2 估计层次，再做保形运镜</td>
+            <td>
+              适合不希望瓶罐形状、标签随帧漂移的镜头。属于 2.5D
+              运镜，不能生成物体背面或复杂动作。
+            </td>
+          </tr>
+          <tr>
+            <td>景物 / 人物动作</td>
+            <td>
+              <a href="https://comfyanonymous.github.io/ComfyUI_examples/video/"
+                >SVD-XT</a
+              >；具备相应权重的制作机可用
+              <a href="https://comfyanonymous.github.io/ComfyUI_examples/wan22/"
+                >Wan 2.2 TI2V 5B</a
+              >
+              生成人物动作
+            </td>
+            <td>
+              不使用这两种模型对口型。缺少运动权重时快速档仅给有标记的深度运镜预演；精细档报告缺项。画面抽查只能筛明显冻结、黑帧和丢脸。
+            </td>
+          </tr>
+          <tr>
+            <td>切镜 / 听写 / 编剧 / 配音</td>
+            <td>
+              AutoShot；Whisper Small 全片按词归镜；Qwen3-4B；MeloTTS 中文
+            </td>
+            <td>
+              优先沿用已审切点和人工校对词。新权重没安装时分别沿用 TransNet
+              V2、Whisper Tiny、原本地编剧、系统普通话，并在项目记录实际路径。
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <h2>商业服务：按用途选，不会自动扣费</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>模型</th>
+            <th>收到什么</th>
+            <th>适用场景</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><a href="https://sync.so/">Sync lipsync-2-pro</a></td>
+            <td>该镜视频 + 新配音</td>
+            <td>商业口播、保留真人表演。返回片仍走本机 SyncNet 检查。</td>
+          </tr>
+          <tr>
+            <td>
+              <a href="https://docs.dev.runwayml.com/">Runway Gen-4 Turbo</a>
+            </td>
+            <td>该镜首帧 + 运动指令</td>
+            <td>非口播动作或场景。有商业 Key 并勾选本次上传、付费后才提交。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        研究预览与商用授权分开：Wav2Lip
+        公开权重限制商业使用；RMBG-1.4、AnimeGANv2、SDXL Turbo、SVD
+        及各语音权重按各自条款。选择付费服务不自动授予上游素材、演员肖像或其他权重的商用权利。商业服务未配置时不会试扣费，也不会暗中切换供应商。
+      </p>
+      <details>
+        <summary>制作机配置与模型来源</summary>
+        <p>
+          更新代码后在项目目录执行
+          <code>bash engine/install-adaptive.sh</code
+          >。已启用的模型保存在当前用户的制作机目录，不上传到静态站。Sync 和
+          Runway 凭据分别读取制作机环境变量
+          <code>SYNC_API_KEY</code
+          >、<code>RUNWAYML_API_SECRET</code>，或该机引擎
+          <code>private/</code> 下权限为 600 的 <code>sync-api-key</code>、<code
+            >runway-api-key</code
+          >
+          文件。
+        </p>
+        <p>
+          <a href="https://github.com/Rudrabha/Wav2Lip">Wav2Lip</a> ·
+          <a href="https://github.com/joonson/syncnet_python">SyncNet</a> ·
+          <a href="https://github.com/VAST-AI-Research/TripoSR">TripoSR</a> ·
+          <a href="https://github.com/DepthAnything/Depth-Anything-V2"
+            >Depth Anything V2</a
+          >
+          · <a href="https://github.com/wentaozhu/AutoShot">AutoShot</a> ·
+          <a href="https://github.com/kijai/ComfyUI-MuseTalk-KJ"
+            >MuseTalk（另选，未接入默认路由）</a
+          >
+          ·
+          <a href="https://github.com/ByteDance/LatentSync"
+            >LatentSync 1.6（另选，需适配 GPU）</a
+          >
+        </p>
+      </details>
+      <a href="./studio/?mode=remix">返回剪辑室 ↗</a>
+    </main>
+  </body>
+</html>

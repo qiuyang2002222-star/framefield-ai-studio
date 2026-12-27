@@ -41,9 +41,9 @@ const changed = (p) => {
   const a = A(p);
   return a.lastSettings !== settingsKey(p);
 };
-export function settingsKey(p) {
+function settingsParts(p) {
   const a = A(p);
-  return JSON.stringify([
+  return [
     sourceKey(p),
     a.brief || defaults,
     a.quality || "preview",
@@ -51,7 +51,21 @@ export function settingsKey(p) {
     a.edits || { shots: {}, assets: {} },
     p.look?.seed ?? 731,
     shotInfo(p),
-  ]);
+  ];
+}
+function options(p) {
+  const a = A(p);
+  return {
+    actor: a.actor || "keep",
+    speech: a.speechProvider || "local",
+    picture: a.pictureProvider || "auto",
+    allowPaidUpload:
+      (a.speechProvider === "sync" || a.pictureProvider === "runway") &&
+      a.allowPaidUpload === true,
+  };
+}
+export function settingsKey(p) {
+  return JSON.stringify([...settingsParts(p), "adaptive-v2", options(p)]);
 }
 export function shotInfo(p) {
   const rows = p.reel?.rows || [];
@@ -91,7 +105,15 @@ function deliveryFailure(a) {
 }
 function retryDelivery(p) {
   const a = A(p);
-  return deliveryFailure(a) && (!a.submitted || a.submitted === settingsKey(p));
+  return (
+    deliveryFailure(a) &&
+    (!a.submitted ||
+      a.submitted === settingsKey(p) ||
+      (!a.board?.pipeline &&
+        !a.actor &&
+        !a.speechProvider &&
+        a.submitted === JSON.stringify(settingsParts(p))))
+  );
 }
 export function cutroom(p, { esc }, selected) {
   const a = A(p),
@@ -138,7 +160,13 @@ export function cutroom(p, { esc }, selected) {
       : finished
         ? dirty
           ? "设置已改，可保留未变片段重新出片"
-          : "成片已就绪 · " + finished.seconds.toFixed(1) + " 秒"
+          : (board?.qualityReview?.review?.length
+              ? "预览已生成 · " +
+                board.qualityReview.review.length +
+                " 镜待复核 · "
+              : "成片已就绪 · ") +
+            finished.seconds.toFixed(1) +
+            " 秒"
         : has
           ? "参考片已就绪，点「一键改编成片」即可开始"
           : "先选择参考视频";
@@ -171,7 +199,7 @@ export function cutroom(p, { esc }, selected) {
                 return (
                   '<path d="M' +
                   xp.toFixed(2) +
-                  " " +
+                  "    " +
                   (10 - amp).toFixed(2) +
                   "v" +
                   (2 * amp).toFixed(2) +
@@ -299,6 +327,42 @@ export function cutroom(p, { esc }, selected) {
       )
       .join("") +
     "</select></label></div>" +
+    '<div class="cr-quality"><label>出镜形象<select id="crActor" ' +
+    (live ? "disabled" : "") +
+    ">" +
+    [
+      ["keep", "保留原人物表演"],
+      ["design", "写实新角色 · SDXL"],
+      ["illustrated", "统一插画角色"],
+    ]
+      .map(
+        ([k, v]) =>
+          '<option value="' +
+          k +
+          '" ' +
+          (options(p).actor === k ? "selected" : "") +
+          ">" +
+          v +
+          "</option>",
+      )
+      .join("") +
+    '</select></label><label>口型模型<select id="crSpeechProvider" ' +
+    (live ? "disabled" : "") +
+    '><option value="local">本机 · Wav2Lip 研究预览</option><option value="sync" ' +
+    (options(p).speech === "sync" ? "selected" : "") +
+    ">商业 · Sync 按量付费</option></select></label></div>" +
+    '<details class="cr-route-hint"><summary>场景与动作镜头模型</summary><label>画面模型 <select id="crPictureProvider" ' +
+    (live ? "disabled" : "") +
+    '><option value="auto">自动 · 本机开源模型</option><option value="runway" ' +
+    (options(p).picture === "runway" ? "selected" : "") +
+    ">Runway Gen-4 Turbo · 按量付费</option></select></label></details>" +
+    (options(p).speech === "sync" || options(p).picture === "runway"
+      ? '<label class="cr-cloud"><input type="checkbox" id="crAllowPaid" ' +
+        (a.allowPaidUpload ? "checked " : "") +
+        (live ? "disabled" : "") +
+        ">允许上传到已选服务并付费：Sync 接收口播片段和配音；Runway 接收首帧和运动描述。</label>"
+      : "") +
+    '<p class="cr-route-hint">自动选型：口播按新声音对口型，产品优先保形运镜，场景按能力选图生视频。<a href="../model-options.html" target="_blank" rel="noreferrer">模型与商用选项 ↗</a></p>' +
     bt(
       "start",
       live
@@ -361,6 +425,77 @@ export function cutroom(p, { esc }, selected) {
       : "") +
     bt("example", "查看真实改编示例", "cr-example") +
     "</aside></div>" +
+    (board?.pipeline === "adaptive-v2"
+      ? '<section class="cr-model-card"><header><b>镜头路由与验收</b><span>' +
+        esc(
+          board.qualityReview
+            ? board.qualityReview.pass + " / " + rows.length + " 镜通过自动检查"
+            : "正在逐镜分析",
+        ) +
+        "</span></header>" +
+        (board.qualityReview?.review.length
+          ? '<p class="cr-flag">待人工复核：' +
+            esc(board.qualityReview.review.join("、")) +
+            "</p>"
+          : "") +
+        "<p>" +
+        esc(s?.id || "") +
+        " · " +
+        esc(
+          {
+            speech: "单人口播",
+            "multi-speaker": "多人发言",
+            performance: "人物动作",
+            product: "产品展示",
+            scene: "场景镜头",
+          }[s?.route] || "分析中",
+        ) +
+        "　" +
+        esc(s?.video?.engine || "") +
+        "</p>" +
+        (s?.qc
+          ? "<p>" +
+            esc(s.qc.reason || s.qc.status) +
+            (Number.isFinite(s.qc.lagMs)
+              ? " · 音画偏移 " +
+                esc(s.qc.lagMs) +
+                " ms · 置信度 " +
+                esc(s.qc.confidence)
+              : "") +
+            "</p>"
+          : "") +
+        (s?.routeNote ? "<p>" + esc(s.routeNote) + "</p>" : "") +
+        (board.character
+          ? '<details><summary>查看人物参考帧、形象图和三视图</summary><div class="cr-character">' +
+            [
+              ["source", "VLM 选中的人物帧"],
+              ["image", "图生图角色设计"],
+              ["sheet", "正面 / 侧面 / 背面 / 透视"],
+            ]
+              .filter(([k]) => board.character[k])
+              .map(
+                ([k, l]) =>
+                  '<figure><img src="' +
+                  esc(u(board.character[k])) +
+                  '" alt="' +
+                  l +
+                  '"><figcaption>' +
+                  l +
+                  "</figcaption></figure>",
+              )
+              .join("") +
+            "</div><p>" +
+            esc(board.character.note || "") +
+            "</p>" +
+            (board.character.pack
+              ? '<a href="' +
+                esc(u(board.character.pack)) +
+                '">下载三维角色网格与视图 ↓</a>'
+              : "") +
+            "</details>"
+          : "") +
+        "</section>"
+      : "") +
     '<section class="cr-trays"><div class="cr-layerbin"><header><b>可替换素材</b><span>ASSET BIN　/　' +
     Object.keys(slots).length +
     "</span></header>" +
@@ -504,9 +639,9 @@ function fileExt(f) {
 }
 async function connectForRun() {
   const caps = await connectCompanion();
-  if (!caps.remix?.available)
-    throw Error("已连接制作机，但缺少资产提取模型。请按制作机说明完成安装。");
-  if (!caps.comfy?.video || !caps.localPlanner)
+  if (!caps.adaptive?.weights?.vlm || !caps.adaptive?.weights?.face)
+    throw Error("已连接制作机，但还没有新版视觉选帧模型。请按模型说明安装。");
+  if (!caps.localPlanner)
     throw Error(
       "制作机已启动，视频模型或本地编剧尚未就绪。请稍候重试；若持续未就绪，请查看制作机说明。",
     );
@@ -568,7 +703,7 @@ export async function follow(p, h) {
                 voice: s.original,
               })),
               speech: "自动改编源台词",
-              detector: "TransNet V2",
+              detector: board.cutModel || "TransNet V2",
               cues: [],
               audio: board.shots.some((s) => !!s.original),
             };
@@ -722,6 +857,13 @@ export async function roomAction(op, p, sel, h, b) {
   submitting.add(p.id);
   const retryCut = retryDelivery(p);
   try {
+    const opt = options(p);
+    if (
+      !retryCut &&
+      (opt.speech === "sync" || opt.picture === "runway") &&
+      !opt.allowPaidUpload
+    )
+      throw Error("请确认本次商业生成的上传与费用，或选回本机模型。");
     if (retryCut) await connectCompanion();
     else await connectForRun();
     const key = sourceKey(p);
@@ -757,6 +899,13 @@ export async function roomAction(op, p, sel, h, b) {
       shots: shotInfo(p),
       edits: a.edits || {},
       seed: p.look?.seed ?? 731,
+      ...(!retryCut || a.board?.pipeline === "adaptive-v2"
+        ? {
+            pipeline: "adaptive-v2",
+            modelOptions: options(p),
+            reviewedSpeech: /手动|校对|导入/.test(p.reel?.speech || ""),
+          }
+        : {}),
       ...(retryCut ? { retryDelivery: a.failedJob || true } : {}),
     });
     a.job = job.id;

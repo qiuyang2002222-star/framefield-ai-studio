@@ -72,7 +72,16 @@ if __name__ == "__main__":
                 comfy,
             )
         ll = next((ROOT / "llama").rglob("llama-server"), None)
-        if ll and (weights / "director.gguf").is_file():
+        q3 = ROOT / "models-v2/writer/Qwen3-4B-Q4_K_M.gguf"
+        writer = (
+            q3
+            if q3.is_file() and (q3.parent / ".installed").is_file()
+            else weights / "director.gguf"
+        )
+        os.environ["FRAMEFIELD_WRITER_NAME"] = (
+            "Qwen3-4B" if writer == q3 else "Qwen2.5-1.5B"
+        )
+        if ll and writer.is_file():
             if not alive(8093):
                 os.environ.setdefault("LLAMA_API_KEY", secrets.token_urlsafe(32))
             spawn(
@@ -80,7 +89,8 @@ if __name__ == "__main__":
                 [
                     str(ll),
                     "-m",
-                    str(weights / "director.gguf"),
+                    str(writer),
+                    *(["--reasoning", "off"] if writer == q3 else []),
                     "--alias",
                     "local-director",
                     "--cors-origins",

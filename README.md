@@ -1,5 +1,7 @@
 # Framefield · CUT ROOM 视频改编剪辑室
 
+**当前一键链路按镜头选型。** 单人口播先定稿配音，用 Wav2Lip 或显式选择的商业 Sync 对口型，再用独立 SyncNet 测偏移与置信度。角色库保留 VLM 选帧、人物蒙版、图生图设计、TripoSR 网格及正侧背视图。产品可走深度保形运镜，场景及动作可走 SVD-XT、Wan 2.2 或手选 Runway。旧项目已有的切点、素材和成片保留。[模型、商用选项与验收边界](docs/model-options.html)。安装基础引擎后执行 `bash engine/install-adaptive.sh`；加 `--visual` 安装较大的写实图生图与通用 I2V 权重。
+
 [公开工作台](https://qiuyang2002222-star.github.io/framefield-ai-studio/studio/) · [本机工作台](http://127.0.0.1:4188/studio/) · [制作机安装与 CLI 用法](engine/README.md)
 
 **最快出片：**在「参考片改编」选视频，填写改编方向（可留空），点「一键改编成片」。已有切点、原话和逐镜观察会复用；新视频自动切镜、转写。默认显示监视器、时间线、可替换素材和台词，分步操作折叠到「手动精修」。其余入口为「一句话创作」「自由剪辑」「导演助手」。[本机剪辑室](http://127.0.0.1:4188/studio/?mode=remix)免配对，[公开对照样片](https://qiuyang2002222-star.github.io/framefield-ai-studio/studio/?sample=remake)无需生成。旧项目仍保存在原浏览器。

@@ -71,7 +71,10 @@ def finish(rows, ratio):
     import pyJianYingDraft as jy
 
     clips = normalized(rows)
-    w, h = size(ratio, 480)
+    short = rows[0].get("outputShort", 480)
+    if short not in (480, 576, 720):
+        raise ValueError("未知成片分辨率")
+    w, h = size(ratio, short)
     name = "Framefield-Edit-" + uid()
     dw, dh = size(ratio, 720)
     script = jy.DraftFolder(str(DRAFTS)).create_draft(name, dw, dh, fps=FPS)

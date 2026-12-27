@@ -71,6 +71,23 @@ test("four modes remain independent; source reference still works when only a UR
     assert.equal(isRoom({ ...p, taskType }), false);
 });
 
+test("actor design and cloud choices are independent inputs; paid upload is never preselected", () => {
+  const p = fixture();
+  const first = settingsKey(p);
+  let html = cutroom(p, { esc: String }, 0);
+  assert.match(html, /本机 · Wav2Lip/);
+  assert.doesNotMatch(html, /id="crAllowPaid"/);
+  p.auto.actor = "illustrated";
+  assert.notEqual(settingsKey(p), first);
+  p.auto.speechProvider = "sync";
+  html = cutroom(p, { esc: String }, 0);
+  assert.match(html, /id="crAllowPaid"/);
+  assert.doesNotMatch(html, /id="crAllowPaid" checked/);
+  const paidVoice = settingsKey(p);
+  p.auto.pictureProvider = "runway";
+  assert.notEqual(settingsKey(p), paidVoice);
+});
+
 test("a 96% failure on a saved eight-shot project offers delivery retry instead of setup; new edits require rerender", () => {
   const p = fixture();
   p.auto = {

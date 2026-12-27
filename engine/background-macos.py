@@ -8,6 +8,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 
 
 def main():
@@ -36,6 +37,16 @@ def main():
     if action == "stop":
         if loaded:
             subprocess.run([ctl, "bootout", service], check=True)
+            # bootout can return while launchd is still removing the old label.
+            # A following 'start' would otherwise mistake it for an active service.
+            until = time.monotonic() + 20
+            while (
+                subprocess.run([ctl, "print", service], capture_output=True).returncode
+                == 0
+            ):
+                if time.monotonic() > until:
+                    sys.exit("制作机正在退出，请稍后再启动。")
+                time.sleep(0.25)
         plist.unlink(missing_ok=True)
         print("已关闭制作机及登录启动。已保存的项目与模型保留。")
         return
@@ -59,6 +70,13 @@ def main():
     if source != runtime / "engine":
         for path in source.glob("*.py"):
             shutil.copy2(path, runtime / "engine" / path.name)
+        if (source / "comfy_plugin").is_dir():
+            shutil.copytree(
+                source / "comfy_plugin",
+                runtime / "engine/comfy_plugin",
+                dirs_exist_ok=True,
+                ignore=shutil.ignore_patterns("__pycache__"),
+            )
         shutil.copytree(
             source.parent / "docs",
             runtime / "docs",
@@ -66,6 +84,11 @@ def main():
             ignore=shutil.ignore_patterns(".DS_Store"),
         )
     logs = root / "logs"
+    node = runtime / "engine/comfy_plugin/__init__.py"
+    if node.is_file() and (root / "ComfyUI/custom_nodes").is_dir():
+        dst = root / "ComfyUI/custom_nodes/framefield_model_routes"
+        dst.mkdir(exist_ok=True)
+        shutil.copy2(node, dst / "__init__.py")
     logs.mkdir(exist_ok=True)
     plist.parent.mkdir(parents=True, exist_ok=True)
     config = {

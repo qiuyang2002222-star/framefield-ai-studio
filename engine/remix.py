@@ -756,6 +756,11 @@ def deliver(board, cache, progress, publish):
                 "mute": True,
                 "voiceAsset": s["voice"]["asset"],
                 "join": "cut",
+                **(
+                    {"outputShort": 576 if board.get("quality") == "preview" else 720}
+                    if board.get("pipeline") == "adaptive-v2"
+                    else {}
+                ),
             }
         )
     publish(board)
@@ -775,6 +780,16 @@ def deliver(board, cache, progress, publish):
     def pack():
         z = newfile("zip")
         with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=2) as ar:
+            char = board.get("character", {})
+            for field, dest in [
+                ("sheet", "views.png"),
+                ("pack", "3d-and-views.zip"),
+                ("source", "selected-source.png"),
+                ("image", "design.png"),
+                ("isolated", "design-rgba.png"),
+            ]:
+                if char.get(field):
+                    ar.write(asset(char[field]), "character/" + dest)
             for k, sl in slots.items():
                 ar.write(asset(sl["original"]), f"subjects/{k}/source.png")
                 if sl.get("cutout"):
@@ -795,7 +810,12 @@ def deliver(board, cache, progress, publish):
 
     board["bundle"] = cache.use(
         "可替换素材包",
-        [board["out"]["video"], [(k, z.get("cutout")) for k, z in slots.items()]],
+        [board["out"]["video"], [(k, z.get("cutout")) for k, z in slots.items()]]
+        + (
+            [board.get("character"), board.get("qualityReview")]
+            if board.get("pipeline")
+            else []
+        ),
         pack,
     )
     board["stats"] = cache.stats

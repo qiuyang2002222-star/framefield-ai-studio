@@ -6,7 +6,7 @@ import {
   roomLibrary,
   follow as followRemix,
   settingsKey as remixSettingsKey,
-} from "./cutroom.js?rev=finish2";
+} from "./cutroom.js?rev=adaptive2";
 import { connectCompanion } from "./companion-link.js?rev=link1";
 import { postAction } from "./post-ui.js?rev=cutroom5";
 import {
@@ -819,9 +819,21 @@ async function connect(focusSlot = "") {
     return;
   }
   const caps = capabilities();
+  const m = caps?.adaptive,
+    wm = m?.weights || {},
+    reportModel = (key, label) =>
+      label +
+      "：" +
+      (!wm[key]
+        ? "未安装"
+        : m?.visualProbes?.[key] === "pass"
+          ? "实测通过"
+          : m?.visualProbes?.[key] === "review"
+            ? "待复核"
+            : "已安装，按镜验收");
   dialog(
     "模型与运行设置",
-    `<section class="engine-summary"><b>本机制作引擎</b><p>图像用 SD 1.5，视频用 AnimateDiff；剪辑和剪映草稿也在制作机完成。</p><p>${caps ? ["ComfyUI：" + (caps.comfy.service ? "在线" : "未启动"), "生图：" + (caps.comfy.image ? "就绪" : "缺权重"), "视频：" + (caps.comfy.video ? "就绪" : "缺节点或权重"), "TransNet：" + (caps.scene ? "就绪" : "未安装"), "本机导演：" + (caps.localPlanner ? "就绪" : "未启动")].join(" · ") : "尚未连接制作机"}</p></section>
+    `<section class="engine-summary"><b>自适应制作机</b><p>口播用最终配音驱动口型，产品和场景单独选型。<a href="../model-options.html" target="_blank" rel="noreferrer">模型说明 ↗</a></p><p>${caps ? ["ComfyUI：" + (caps.comfy.service ? "在线" : "未启动"), "编剧：" + (m?.writer || "旧版"), reportModel("lip", "Wav2Lip"), reportModel("shape", "TripoSR"), reportModel("portrait", "SDXL Turbo"), reportModel("motion", "SVD-XT"), "Wan 2.2：" + (m?.wan ? "已安装" : "未安装"), "Sync：" + (m?.sync ? "已配凭证" : "未配凭证"), "Runway：" + (m?.runway ? "已配凭证" : "未配凭证")].map(esc).join(" · ") : "尚未连接制作机"}</p></section>
   <details><summary>查看开源生成实测样片 · 3 秒</summary><video controls playsinline preload="none" src="../assets/comfy-example.mp4"></video><p>SD 1.5 文生图 → AnimateDiff 生成 12 张运动帧 → FFmpeg 插帧至 24fps。此样片在 16 GB Apple Silicon 机器上制作。</p></details>
   <form class="engine-form" id="engineForm"><div class="subactions"><button class="btn purple sm">连接 / 检查制作机</button><a href="../engine-help.html" target="_blank" rel="noreferrer" class="link">启动与连接说明 ↗</a></div><div class="formerror"></div></form><hr>
   <details ${focusSlot ? "open" : ""}><summary>方舟 · 仅用于视觉理解、脚本和规划</summary><form class="fields" id="directForm"><label>方舟 API Key<input type="password" autocomplete="off" name="key" placeholder="${directSecret ? "留空沿用本次连接" : "只保存在本次会话"}"></label>${Object.entries(
@@ -885,6 +897,27 @@ document.addEventListener("change", async (e) => {
     }
   } else if (e.target.id === "crQuality") {
     (current().auto ??= {}).quality = e.target.value;
+    save();
+    render();
+  } else if (
+    [
+      "crActor",
+      "crSpeechProvider",
+      "crPictureProvider",
+      "crAllowPaid",
+    ].includes(e.target.id)
+  ) {
+    const a = (current().auto ??= {});
+    if (e.target.id === "crActor") a.actor = e.target.value;
+    if (e.target.id === "crSpeechProvider") {
+      a.speechProvider = e.target.value;
+      a.allowPaidUpload = false;
+    }
+    if (e.target.id === "crPictureProvider") {
+      a.pictureProvider = e.target.value;
+      a.allowPaidUpload = false;
+    }
+    if (e.target.id === "crAllowPaid") a.allowPaidUpload = e.target.checked;
     save();
     render();
   }

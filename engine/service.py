@@ -3,6 +3,7 @@
 import hmac, secrets, time, threading, json, re, os, shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import subprocess, sys
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -124,6 +125,8 @@ def ping():
 @app.get("/engine/health")
 def health(r: Request):
     auth(r)
+    from adaptive import capabilities as model_options
+
     try:
         local = httpx.get(
             os.environ.get("DIRECTOR_LOCAL_URL", "http://127.0.0.1:8093/v1")
@@ -136,6 +139,7 @@ def health(r: Request):
     except Exception:
         local = False
     return {
+        "adaptive": model_options(),
         "comfy": comfy.capabilities(),
         "scene": (ROOT / "weights/transnetv2.onnx").is_file(),
         "mcp": True,
@@ -196,6 +200,41 @@ def rec(j):
     if not re.fullmatch(r"[a-f0-9-]{36}", j):
         raise HTTPException(404)
     return JOBS / (j + ".json")
+
+
+def run_adaptive(data, update, publish):
+    log = ROOT / "logs/adaptive.log"
+    log.parent.mkdir(exist_ok=True)
+    result = None
+    error = ""
+    with (
+        log.open("ab") as err,
+        subprocess.Popen(
+            [sys.executable, "-u", str(Path(__file__).with_name("adaptive_worker.py"))],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=err,
+            text=True,
+        ) as proc,
+    ):
+        proc.stdin.write(json.dumps(data, ensure_ascii=False))
+        proc.stdin.close()
+        for line in proc.stdout:
+            if not line.startswith("FRAMEFIELD_EVENT "):
+                continue
+            item = json.loads(line[len("FRAMEFIELD_EVENT ") :])
+            if "progress" in item:
+                update(item["progress"], item["message"])
+            elif "snapshot" in item:
+                publish(item["snapshot"])
+            elif "result" in item:
+                result = item["result"]
+            elif "error" in item:
+                error = item["error"]
+        status = proc.wait()
+    if status != 0 or result is None:
+        raise ValueError(error or "模型进程提前退出，已完成的环节会在下次复用。")
+    return result
 
 
 def write(j, data):
@@ -299,7 +338,11 @@ async def submit(kind: str, r: Request):
 
                 board = delivery_checkpoint(d, JOBS)
                 if board is None:
-                    out = execute(d, update, publish)
+                    out = (
+                        run_adaptive(d, update, publish)
+                        if d.get("pipeline") == "adaptive-v2"
+                        else execute(d, update, publish)
+                    )
                 else:
                     cache = Cache(project)
                     cache.stats["已完成镜头"] = {"new": 0, "reuse": len(board["shots"])}
