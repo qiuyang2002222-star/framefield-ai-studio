@@ -31,6 +31,8 @@ def visual_ready(key):
 
 
 def capabilities():
+    from native_av import status as native_av_status
+
     verified = {}
     for k in ("motion", "portrait"):
         p = BASE / "verified" / (k + ".json")
@@ -42,6 +44,7 @@ def capabilities():
     return {
         "visualProbes": verified,
         "pipeline": "adaptive-v2",
+        "nativeAV": native_av_status(),
         "weights": {
             k: installed(k)
             for k in (
@@ -340,6 +343,12 @@ def video_qc(handle, expected_face=False):
 
 
 def execute(d, progress, publish):
+    if (d.get("modelOptions") or {}).get("speech") == "ltx-native":
+        from native_av import execute as generate_joint_av
+
+        return generate_joint_av(d, progress, publish)
+    if (d.get("modelOptions") or {}).get("speech", "local") not in ("local", "sync"):
+        raise ValueError("未知声音路线；未生成或替换音轨。")
     src = d["source"]
     video = asset(src)
     info = probe(video)

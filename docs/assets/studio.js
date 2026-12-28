@@ -6,7 +6,7 @@ import {
   roomLibrary,
   follow as followRemix,
   settingsKey as remixSettingsKey,
-} from "./cutroom.js?rev=adaptive2";
+} from "./cutroom.js?rev=nativeav1";
 import { connectCompanion } from "./companion-link.js?rev=link1";
 import { postAction } from "./post-ui.js?rev=cutroom5";
 import {
@@ -880,6 +880,7 @@ async function pickRoomFile(file) {
     auto: {
       brief: previous.auto?.brief || "",
       quality: previous.auto?.quality || "preview",
+      speechProvider: previous.auto?.speechProvider || "ltx-native",
     },
   });
   sel = step = 0;

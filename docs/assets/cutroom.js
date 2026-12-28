@@ -55,14 +55,44 @@ function settingsParts(p) {
 }
 function options(p) {
   const a = A(p);
+  // New projects use native AV. Preserve the synthesis route on saved legacy jobs,
+  // including delivery-only retries and their original settings signature.
+  const speech =
+    a.speechProvider ||
+    a.board?.speechProvider ||
+    (a.board || a.submitted || a.actor || a.pictureProvider
+      ? "local"
+      : "ltx-native");
+  const joint = speech === "ltx-native";
   return {
-    actor: a.actor || "keep",
-    speech: a.speechProvider || "local",
-    picture: a.pictureProvider || "auto",
+    actor: joint ? "reference" : a.actor || "keep",
+    speech,
+    picture: joint ? "joint" : a.pictureProvider || "auto",
     allowPaidUpload:
-      (a.speechProvider === "sync" || a.pictureProvider === "runway") &&
+      !joint &&
+      (speech === "sync" || a.pictureProvider === "runway") &&
       a.allowPaidUpload === true,
   };
+}
+function parsedLine(p, r) {
+  const manual = p.post?.scripts?.[r.id];
+  if (typeof manual?.voice === "string")
+    return { text: manual.voice, source: "已校订脚本" };
+  const done =
+    !!p.reel?.speech && !["pending", "仅画面"].includes(p.reel.speech);
+  if (typeof r.voice === "string" && (r.voice.trim() || done))
+    return {
+      text: r.voice,
+      source: /导入/.test(p.reel?.speech || "") ? "导入字幕" : "前置解析",
+    };
+  return null;
+}
+function nativeLine(p, s) {
+  return (
+    p.auto?.edits?.shots?.[s?.id]?.line ??
+    parsedLine(p, p.reel?.rows?.find((x) => x.id === s?.id) || {})?.text ??
+    (s?.dialogueLocked ? s.line : undefined)
+  );
 }
 export function settingsKey(p) {
   return JSON.stringify([...settingsParts(p), "adaptive-v2", options(p)]);
@@ -74,6 +104,9 @@ export function shotInfo(p) {
     start: r.start,
     end: r.end,
     original: r.voice || "",
+    ...(options(p).speech === "ltx-native" && parsedLine(p, r)
+      ? { dialogue: parsedLine(p, r) }
+      : {}),
     transcribed:
       !!p.reel.speech && !["pending", "仅画面"].includes(p.reel.speech),
     context: [
@@ -105,6 +138,11 @@ function deliveryFailure(a) {
 }
 function retryDelivery(p) {
   const a = A(p);
+  if (
+    (options(p).speech === "ltx-native") !==
+    (a.board?.speechProvider === "ltx-native")
+  )
+    return false;
   return (
     deliveryFailure(a) &&
     (!a.submitted ||
@@ -117,6 +155,7 @@ function retryDelivery(p) {
 }
 export function cutroom(p, { esc }, selected) {
   const a = A(p),
+    native = options(p).speech === "ltx-native",
     board = a.board,
     rows = rowsOf(p),
     idx = Math.max(0, Math.min(selected, rows.length - 1)),
@@ -282,7 +321,11 @@ export function cutroom(p, { esc }, selected) {
           .join("")
       : "<p>一键改编时自动切镜，已有项目会沿用已核对的时间线。</p>") +
     '</div><div class="cr-audio"><b>A1</b><span>' +
-    (board?.out ? "新普通话旁白 · 已配音" : "新台词配音轨") +
+    ((board?.out ? board.speechProvider === "ltx-native" : native)
+      ? "模型原生音轨 · 无 TTS"
+      : board?.out
+        ? "新普通话旁白 · 已配音"
+        : "新台词配音轨") +
     "</span>" +
     peakTrack +
     "</div></section></div>" +
@@ -296,9 +339,15 @@ export function cutroom(p, { esc }, selected) {
           : p.name || "已载入参考片"
         : "选择或拖入视频",
     ) +
-    '</strong><small>点击更换　·　单文件 32 MB 以内</small></label><label class="cr-label">02　想改成什么？<textarea id="crBrief" rows="3" maxlength="1000" ' +
+    '</strong><small>点击更换　·　单文件 32 MB 以内</small></label><label class="cr-label">02　' +
+    (native ? "画面与动作要求（台词沿用解析）" : "想改成什么？") +
+    '<textarea id="crBrief" rows="3" maxlength="1000" ' +
     (live ? "disabled" : "") +
-    ' placeholder="例：把舞台段子改成咖啡师下班的故事，换成围裙造型，用轻松的中文独白。">' +
+    ' placeholder="' +
+    (native
+      ? "例：近景，保持人物清晰，轻微点头。"
+      : "例：把舞台段子改成咖啡师下班的故事。") +
+    '">' +
     esc(a.brief || "") +
     '</textarea></label><div class="cr-quality"><label>制作档位<select id="crQuality" ' +
     (live ? "disabled" : "") +
@@ -328,13 +377,16 @@ export function cutroom(p, { esc }, selected) {
       .join("") +
     "</select></label></div>" +
     '<div class="cr-quality"><label>出镜形象<select id="crActor" ' +
-    (live ? "disabled" : "") +
+    (live || native ? "disabled" : "") +
     ">" +
-    [
-      ["keep", "保留原人物表演"],
-      ["design", "写实新角色 · SDXL"],
-      ["illustrated", "统一插画角色"],
-    ]
+    (native
+      ? [["reference", "以参考帧重生成动作"]]
+      : [
+          ["keep", "保留原人物表演"],
+          ["design", "写实新角色 · SDXL"],
+          ["illustrated", "统一插画角色"],
+        ]
+    )
       .map(
         ([k, v]) =>
           '<option value="' +
@@ -346,23 +398,34 @@ export function cutroom(p, { esc }, selected) {
           "</option>",
       )
       .join("") +
-    '</select></label><label>口型模型<select id="crSpeechProvider" ' +
+    '</select></label><label>声音与口型<select id="crSpeechProvider" ' +
     (live ? "disabled" : "") +
-    '><option value="local">本机 · Wav2Lip 研究预览</option><option value="sync" ' +
+    '><option value="ltx-native" ' +
+    (native ? "selected" : "") +
+    '>LTX-2.3 原生声画 · 无 TTS</option><option value="local" ' +
+    (options(p).speech === "local" ? "selected" : "") +
+    '>本机 · Wav2Lip + TTS</option><option value="sync" ' +
     (options(p).speech === "sync" ? "selected" : "") +
     ">商业 · Sync 按量付费</option></select></label></div>" +
-    '<details class="cr-route-hint"><summary>场景与动作镜头模型</summary><label>画面模型 <select id="crPictureProvider" ' +
-    (live ? "disabled" : "") +
-    '><option value="auto">自动 · 本机开源模型</option><option value="runway" ' +
-    (options(p).picture === "runway" ? "selected" : "") +
-    ">Runway Gen-4 Turbo · 按量付费</option></select></label></details>" +
-    (options(p).speech === "sync" || options(p).picture === "runway"
+    (native
+      ? '<p class="cr-route-hint">参考帧与逐镜台词同时送入视频模型。声音来自生成的视频，原声和 TTS 不参与；说错、漏词或口型不合会标记待复核。</p>'
+      : '<details class="cr-route-hint"><summary>场景与动作镜头模型</summary><label>画面模型 <select id="crPictureProvider" ' +
+        (live ? "disabled" : "") +
+        '><option value="auto">自动 · 本机开源模型</option><option value="runway" ' +
+        (options(p).picture === "runway" ? "selected" : "") +
+        ">Runway Gen-4 Turbo · 按量付费</option></select></label></details>") +
+    (!native &&
+    (options(p).speech === "sync" || options(p).picture === "runway")
       ? '<label class="cr-cloud"><input type="checkbox" id="crAllowPaid" ' +
         (a.allowPaidUpload ? "checked " : "") +
         (live ? "disabled" : "") +
         ">允许上传到已选服务并付费：Sync 接收口播片段和配音；Runway 接收首帧和运动描述。</label>"
       : "") +
-    '<p class="cr-route-hint">自动选型：口播按新声音对口型，产品优先保形运镜，场景按能力选图生视频。<a href="../model-options.html" target="_blank" rel="noreferrer">模型与商用选项 ↗</a></p>' +
+    '<p class="cr-route-hint">' +
+    (native
+      ? "台词顺序：本镜校订 → 前置已校订脚本 → 解析原话；缺失部分才转写。"
+      : "自动选型：口播按新声音对口型，产品优先保形运镜。") +
+    ' <a href="../model-options.html" target="_blank" rel="noreferrer">模型说明 ↗</a></p>' +
     bt(
       "start",
       live
@@ -411,7 +474,9 @@ export function cutroom(p, { esc }, selected) {
             : "") +
         "</div>"
       : "") +
-    '<div class="cr-path"><span>取首帧 / 抠素材</span><span>改台词 / 配音</span><span>生成 / 剪成片</span></div>' +
+    (native
+      ? '<div class="cr-path"><span>锁定解析台词</span><span>模型生成声画</span><span>读回 / 对口型复验</span></div>'
+      : '<div class="cr-path"><span>取首帧 / 抠素材</span><span>改台词 / 配音</span><span>生成 / 剪成片</span></div>') +
     (finished
       ? '<div class="cr-delivery"><a href="' +
         esc(u(finished.video)) +
@@ -423,7 +488,11 @@ export function cutroom(p, { esc }, selected) {
           : "") +
         "</div>"
       : "") +
-    bt("example", "查看真实改编示例", "cr-example") +
+    bt(
+      "example",
+      native ? "查看既有配音路线的示例" : "查看真实改编示例",
+      "cr-example",
+    ) +
     "</aside></div>" +
     (board?.pipeline === "adaptive-v2"
       ? '<section class="cr-model-card"><header><b>镜头路由与验收</b><span>' +
@@ -437,6 +506,13 @@ export function cutroom(p, { esc }, selected) {
           ? '<p class="cr-flag">待人工复核：' +
             esc(board.qualityReview.review.join("、")) +
             "</p>"
+          : "") +
+        (native &&
+        board.speechProvider === "ltx-native" &&
+        board.qualityReview?.review.length &&
+        !live &&
+        !dirty
+          ? bt("native-retry", "仅重生待复核镜头，保持台词", "")
           : "") +
         "<p>" +
         esc(s?.id || "") +
@@ -465,6 +541,20 @@ export function cutroom(p, { esc }, selected) {
             "</p>"
           : "") +
         (s?.routeNote ? "<p>" + esc(s.routeNote) + "</p>" : "") +
+        (board.speechProvider === "ltx-native" && s?.voice?.readback
+          ? "<p>台词来源：" +
+            esc(s.copyMethod) +
+            "<br>模型实际读回：" +
+            esc(s.voice.readback.transcript || "未识别到对白") +
+            " · 字错率 " +
+            Math.round(s.voice.readback.cer * 100) +
+            "%</p>"
+          : "") +
+        (board.speechProvider === "ltx-native" && s?.video?.nativeRaw
+          ? '<p><a href="' +
+            esc(u(s.video.nativeRaw)) +
+            '" target="_blank" rel="noreferrer">播放本镜模型原始声画 ↗</a></p>'
+          : "") +
         (board.character
           ? '<details><summary>查看人物参考帧、形象图和三视图</summary><div class="cr-character">' +
             [
@@ -532,13 +622,17 @@ export function cutroom(p, { esc }, selected) {
     esc(s?.id || "—") +
     "</span></header><label>原片</label><p>" +
     esc(old || "尚无可核对的原台词") +
-    "</p><label>改编</label><p>" +
+    "</p><label>" +
+    (native ? "送入模型的台词" : "改编") +
+    "</label><p>" +
     esc(
-      a.edits?.shots?.[s?.id]?.line ??
-        (line || "系统将按改编方向重写并重新配音。"),
+      native
+        ? (nativeLine(p, s) ?? "尚未解析；生成前会从原片提取台词。") || "无对白"
+        : (a.edits?.shots?.[s?.id]?.line ??
+            (line || "系统将按改编方向重写并重新配音。")),
     ) +
     "</p>" +
-    (s?.voice
+    (s?.voice?.asset
       ? '<audio controls preload="none" src="' +
         esc(u(s.voice.asset)) +
         '"></audio>'
@@ -637,8 +731,28 @@ function fileExt(f) {
     (f.type.includes("png") ? "png" : "jpg")
   );
 }
-async function connectForRun() {
+async function connectForRun(opt) {
   const caps = await connectCompanion();
+  if (opt.speech === "ltx-native") {
+    if (!caps.adaptive?.nativeAV?.ready) {
+      const n = caps.adaptive?.nativeAV;
+      const state = n?.installing
+        ? "权重正在下载与校验，已传约 " +
+          (n.receivedBytes / 1e9).toFixed(1) +
+          " / 28.5 GB。"
+        : "需要 LTX-2.3 联合模型和文字编码器。";
+      throw Error(
+        "原生声画制作机尚未就绪：" + state + "见模型说明；不会切换为 TTS。",
+      );
+    }
+    if (
+      !caps.adaptive.weights?.asr ||
+      !caps.adaptive.weights?.vlm ||
+      !caps.adaptive.weights?.face
+    )
+      throw Error("原生声画还需要本地选帧与验收模型，请查看制作机说明。");
+    return caps;
+  }
   if (!caps.adaptive?.weights?.vlm || !caps.adaptive?.weights?.face)
     throw Error("已连接制作机，但还没有新版视觉选帧模型。请按模型说明安装。");
   if (!caps.localPlanner)
@@ -743,6 +857,25 @@ export async function roomAction(op, p, sel, h, b) {
   const a = A(p),
     rows = rowsOf(p),
     s = rows[sel];
+  if (op === "native-retry") {
+    const ids = a.board?.qualityReview?.review;
+    if (
+      a.job ||
+      options(p).speech !== "ltx-native" ||
+      a.board?.speechProvider !== "ltx-native" ||
+      !ids?.length ||
+      changed(p)
+    )
+      return;
+    const edits = cleanedEdit(a);
+    for (const id of ids) {
+      const e = (edits.shots[id] ??= {});
+      e.nativeTake = (e.nativeTake || 0) + 1;
+    }
+    h.save();
+    h.draw();
+    return roomAction("start", p, sel, h, b);
+  }
   if (op === "example") {
     h.dialog(
       "实跑对照 · 两镜改编",
@@ -783,8 +916,17 @@ export async function roomAction(op, p, sel, h, b) {
             '<label>或指定一张替换素材（推荐透明 PNG）<input type="file" name="image" accept="image/png,image/jpeg,image/webp"></label>'
           : h.field(
               "line",
-              "新台词（留空让编剧重写）",
-              e.line ?? s.line ?? "",
+              options(p).speech === "ltx-native"
+                ? "锁定台词（留空表示无对白）"
+                : "新台词（留空让编剧重写）",
+              e.line ??
+                (options(p).speech === "ltx-native"
+                  ? (parsedLine(p, p.reel?.rows?.find((x) => x.id === id) || {})
+                      ?.text ??
+                    s.line ??
+                    s.original ??
+                    "")
+                  : (s.line ?? "")),
               { area: true },
             ) +
             h.field(
@@ -808,7 +950,8 @@ export async function roomAction(op, p, sel, h, b) {
         } else {
           const line = String(data.line || "").trim(),
             motion = String(data.motion || "").trim();
-          if (line && line !== s.line) next.line = line;
+          if (options(p).speech === "ltx-native") next.line = line;
+          else if (line && line !== s.line) next.line = line;
           else if (!line) delete next.line;
           if (motion && motion !== s.motion) next.motion = motion;
           else if (!motion) delete next.motion;
@@ -858,6 +1001,7 @@ export async function roomAction(op, p, sel, h, b) {
   const retryCut = retryDelivery(p);
   try {
     const opt = options(p);
+    a.speechProvider ??= opt.speech;
     if (
       !retryCut &&
       (opt.speech === "sync" || opt.picture === "runway") &&
@@ -865,7 +1009,7 @@ export async function roomAction(op, p, sel, h, b) {
     )
       throw Error("请确认本次商业生成的上传与费用，或选回本机模型。");
     if (retryCut) await connectCompanion();
-    else await connectForRun();
+    else await connectForRun(opt);
     const key = sourceKey(p);
     if (a.source?.key !== key) {
       a.message = "读取参考视频…";
@@ -893,7 +1037,7 @@ export async function roomAction(op, p, sel, h, b) {
       project: a.project,
       requestId: a.pending.id,
       source: a.source.asset,
-      brief: a.brief || defaults,
+      brief: a.brief || (opt.speech === "ltx-native" ? "" : defaults),
       ratio: a.ratio || "source",
       quality: a.quality || "preview",
       shots: shotInfo(p),

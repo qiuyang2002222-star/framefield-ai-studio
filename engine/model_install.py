@@ -6,6 +6,16 @@ from common import ROOT
 
 BASE = ROOT / "models-v2"
 MODELS = {
+    "ltx23-joint": (
+        "dgrauet/ltx-2.3-mlx-q4",
+        "f306259444116d71927188af2fbbf7fdc1a8089a",
+        "LICENSE config.json embedded_config.json split_model.json quantize_config.json transformer-distilled-1.1.safetensors connector.safetensors vae_encoder.safetensors vae_decoder.safetensors audio_vae.safetensors vocoder.safetensors spatial_upscaler_x2_v1_1.safetensors spatial_upscaler_x2_v1_1_config.json",
+    ),
+    "ltx23-text": (
+        "mlx-community/gemma-3-12b-it-4bit",
+        "86cc6a8dedbc456dd0e4af01a9d09f396f77e558",
+        "*.json tokenizer.model model-*-of-*.safetensors",
+    ),
     "face": (
         "opencv/face_detection_yunet",
         "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310",
@@ -166,6 +176,7 @@ def _install(name, repo, rev, patterns, folder):
                         "portrait": "AI-ModelScope/sdxl-turbo",
                         "motion": "AI-ModelScope/stable-video-diffusion-img2vid-xt",
                         "writer": "Qwen/Qwen3-4B-GGUF",
+                        "ltx23-text": "mlx-community/gemma-3-12b-it-4bit",
                     }
                     urls = [url, url.replace("huggingface.co", "hf-mirror.com")]
                     if name in ms:
@@ -220,7 +231,7 @@ def _install(name, repo, rev, patterns, folder):
                         raise
                     time.sleep(min(5, n + 1))
 
-        with cf.ThreadPoolExecutor(8) as pool:
+        with cf.ThreadPoolExecutor(12 if name.startswith("ltx23-") else 8) as pool:
             list(pool.map(part, offs))
         tmp = dest.with_name(dest.name + ".new")
         sha = (

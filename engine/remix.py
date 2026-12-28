@@ -784,6 +784,11 @@ def deliver(board, cache, progress, publish):
                 "caption": s["line"],
                 "mute": True,
                 "voiceAsset": s["voice"]["asset"],
+                **(
+                    {"audioOrigin": "joint-model-audio"}
+                    if s["voice"].get("origin") == "joint-model-audio"
+                    else {}
+                ),
                 "join": "cut",
                 **(
                     {"outputShort": 576 if board.get("quality") == "preview" else 720}
@@ -829,6 +834,10 @@ def deliver(board, cache, progress, publish):
                 ar.write(asset(ev["first"]), f"{rid}/original-first.png")
                 ar.write(asset(shot["first"]), f"{rid}/new-first.png")
                 ar.write(asset(shot["voice"]["asset"]), f"{rid}/new-dialogue.wav")
+                if shot.get("video", {}).get("nativeRaw"):
+                    ar.write(
+                        asset(shot["video"]["nativeRaw"]), f"{rid}/model-native.mp4"
+                    )
                 for l in ev["layers"]:
                     ar.write(asset(l["mask"]), f"{rid}/{l['localId']}-mask.png")
                     ar.write(asset(l["cutout"]), f"{rid}/{l['localId']}-rgba.png")

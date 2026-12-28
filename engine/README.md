@@ -1,5 +1,9 @@
 # Framefield 本机制作引擎
 
+**原生声画，不使用 TTS**：新项目在「声音与口型」默认使用 LTX-2.3；旧项目保留之前选定的方式。运行 `bash engine/install-native-av.sh` 安装 Apple Silicon 的独立 MLX 环境、4-bit 蒸馏权重与 Gemma 文字编码器。新路线的请求为 `pipeline: "adaptive-v2", modelOptions: {speech:"ltx-native",actor:"reference",picture:"joint"}`。可为每镜传入 `dialogue:{text:"原句",source:"前置解析"}`，显式空串表示无对白。未提供的镜头才从原片补转写。用户校订优先；画面描述、提示词和旧版自动改写结果均不作为台词。每镜只将参考图与锁定文本送入本地 I2V，不读入源音轨、不生成 TTS、不调用编剧。视频和音频一同采样，在 MP4 与剪映中使用同一条模型原声，原始输出标识、输入台词、随机种子、实际读回及口型评分均写入 manifest。校验不通过仍可审预览，不标为已验收。
+
+**约束**：Apple Silicon 采用 MLX 的 `--low-ram` 路径，非旧 ComfyUI 的静音 LTXV 节点。当前每镜最长约 20 秒，快速/精细档分别最多尝试 1/2 次。模型可能发错音、漏词或变换声线，不能保证保留原演员手势及原声。权重见 [LTX-2.3 模型卡](https://huggingface.co/Lightricks/LTX-2.3)，适用 LTX-2 Community License。
+
 **新版按镜头路由（adaptive-v2）**：网页默认提交带 pipeline 的 remix 任务，使用独立推理进程；未带此参数的旧任务及其缓存仍用以下兼容路径。安装命令为 `bash engine/install-adaptive.sh`，通用写实权重为 `bash engine/install-adaptive.sh --visual`。参考[模型选型](../docs/model-options.html)。本地 ComfyUI 注册两个输出节点 FramefieldAudioTalk 和 FramefieldDepthMove；另有 SVD-XT / SDXL Turbo / Wan 2.2 原生图工作流。单人新角色用同一设计图，保留原表演模式则保留原机位与姿态。多讲者无法判定时不对任意一张脸驱动。三视图是同一真实网格的相机投影，背面为推断。Sync / Runway 仅显式选中并同意本次上传计费时调用，回执保存在项目缓存中。
 
 **一键参考片改编**：打开剪辑室，选择参考视频、填写可选方向、点击「一键改编成片」。本机 `remix` 作业依次读取完整切点、取得源首帧、在每镜三处抽样运行实例分割与前景抠图、生成替换主体、合成新首帧，以新首帧生成运动片，同时改写台词、用系统普通话语音重新配音，最后导出 MP4 / 三轨剪映草稿 / 素材包。源音频不混入改编成片。独立素材包括源图、蒙版、透明 PNG、替身和每镜新首帧。后段才出现的主体标成可选素材，只有明确指定才加入首帧；自动同类关联依据检测类别和外观，不能保证身份一致。无独立前景时明确使用场景重绘。

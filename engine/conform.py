@@ -85,8 +85,13 @@ def finish(rows, ratio):
         ]
     )
     folder = DRAFTS / name
+    voice_track = (
+        "模型原声"
+        if all(row.get("audioOrigin") == "joint-model-audio" for row in rows)
+        else "New Dialogue"
+    )
     if any(c["voicePath"] for c in clips):
-        script.append_tracks([jy.TrackSpec(jy.TrackType.audio, "New Dialogue")])
+        script.append_tracks([jy.TrackSpec(jy.TrackType.audio, voice_track)])
     materials = folder / "materials"
     materials.mkdir(exist_ok=True)
     video = newfile("mp4")
@@ -153,7 +158,7 @@ def finish(rows, ratio):
                                 ),
                             ),
                         ),
-                        "New Dialogue",
+                        voice_track,
                     )
                 if c["caption"]:
                     script.add_segment(

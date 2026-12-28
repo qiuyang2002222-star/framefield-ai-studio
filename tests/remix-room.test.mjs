@@ -62,6 +62,29 @@ test("an unchanged completed project plays the film; a single dialogue edit chan
   assert.notEqual(p.auto.lastSettings, settingsKey(p));
   assert.match(cutroom(p, { esc: String }, 1), /应用修改并重新出片/);
 });
+
+test("native AV locks upstream dialogue, preserves explicit silence and never reuses creative copy", () => {
+  const p = fixture();
+  p.shots = [
+    { sourceId: "R001", voice: "上一次自动编剧的旧段子", script: "推近镜头" },
+  ];
+  p.post.scripts = { R002: { voice: "我请你喝咖啡" }, R003: { voice: "" } };
+  assert.deepEqual(
+    shotInfo(p)
+      .slice(0, 3)
+      .map((s) => s.dialogue.text),
+    ["原话0", "我请你喝咖啡", ""],
+  );
+  const initial = settingsKey(p);
+  p.post.scripts.R002.voice = "已经下班了。";
+  assert.notEqual(initial, settingsKey(p));
+  const html = cutroom(p, { esc: String }, 1);
+  assert.match(html, /LTX-2.3 原生声画/);
+  assert.match(html, /已经下班了。/);
+  assert.doesNotMatch(html, /id="crAllowPaid"/);
+  p.auto.speechProvider = "local";
+  assert.equal(shotInfo(p)[0].dialogue, undefined);
+});
 test("four modes remain independent; source reference still works when only a URL was provided", () => {
   const p = fixture();
   p.primaryId = "";
@@ -118,6 +141,26 @@ test("editing the reviewed script changes the next render without changing the o
   const row = shotInfo(p)[1];
   assert.match(row.context, /咖啡师打开一罐橙汁/);
   assert.deepEqual([row.start, row.end], [6, 12]);
+});
+
+test("selecting joint AV on a failed pre-v2 job cannot trigger a legacy TTS-only delivery retry", () => {
+  const p = fixture();
+  p.auto = {
+    speechProvider: "ltx-native",
+    percent: 96,
+    error: "剪辑交付失败",
+    board: {
+      shots: p.reel.rows.map((s) => ({
+        ...s,
+        video: { asset: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.mp4" },
+        voice: { asset: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.wav" },
+      })),
+      slots: {},
+    },
+  };
+  const html = cutroom(p, { esc: String }, 0);
+  assert.doesNotMatch(html, /重试剪辑交付/);
+  assert.match(html, /按新设置重新出片/);
 });
 
 test("a refused connection gives in-page recovery and a subsequent check can succeed without a session", async () => {
