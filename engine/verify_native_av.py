@@ -100,6 +100,7 @@ def stage_case(source_job, at, n):
                 "start": 0,
                 "end": seconds,
                 "original": seg["text"],
+                "speechRole": "on-camera",
                 "transcribed": True,
                 "dialogue": {"text": seg["text"], "source": "前置解析"},
             }
@@ -163,10 +164,12 @@ def verify_job(board, case, out):
     assert (
         frames24(movie) == s["frames"] and probe(movie)["audio"] and probe(raw)["audio"]
     )
+    # This benchmark specifically asks whether the visible presenter speaks.
+    # Never let an incorrect production route exempt it from the lip check.
     q = judge(
         {"video": {"asset": movie.name}, "voice": {"rms": s["voice"]["rms"]}},
         target,
-        s["route"],
+        "speech",
     )
     pcm = pcm16k(movie)
     reference = pcm16k(asset(s["voice"]["asset"]))
@@ -192,7 +195,13 @@ def verify_job(board, case, out):
             == tracks["video"][0]["target_timerange"]
         )
         assert s["voice"]["asset"] in {Path(k).name for k in z.namelist()}
-    passed = q["qc"]["status"] == "pass" and s["qc"]["status"] == "pass" and corr > 0.95
+    passed = (
+        s["route"] in ("speech", "multi-speaker")
+        and q["qc"].get("lagMs") is not None
+        and q["qc"]["status"] == "pass"
+        and s["qc"]["status"] == "pass"
+        and corr > 0.95
+    )
     title = "原生声画-验收通过.mp4" if passed else "原生声画-待复核样片.mp4"
     shutil.copy2(movie, out / title)
     shutil.copy2(raw, out / "LTX原始含声输出.mp4")
@@ -205,6 +214,8 @@ def verify_job(board, case, out):
         "inputClipHasAudio": False,
         "modelReceipt": receipt,
         "asrSource": s["copyMethod"],
+        "productionRoute": s["route"],
+        "verificationRole": "on-camera",
         "final": probe(movie),
         "frames": frames24(movie),
         "modelAudioCorrelation": round(corr, 5),
@@ -230,7 +241,7 @@ def main():
     a = p.parse_args()
     out = a.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    key = digest(["joint-probe-v1", a.source_job, a.at, a.frames, a.seed])
+    key = digest(["joint-probe-on-camera-v2", a.source_job, a.at, a.frames, a.seed])
     state = ROOT / "native-probes"
     state.mkdir(exist_ok=True)
     f = state / (key + ".json")

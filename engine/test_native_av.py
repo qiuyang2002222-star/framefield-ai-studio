@@ -9,6 +9,27 @@ import adaptive, native_av as av, common, conform, remix, vision_route
 
 
 class NativeAVChecks(unittest.TestCase):
+    def test_presenter_with_microphone_is_not_offscreen_narration(self):
+        v = {
+            "kind": "scene",
+            "caption": "a woman holding a microphone",
+            "samples": [{"faces": 1, "face": {"score": 0.92}} for _ in range(3)],
+        }
+        self.assertEqual(av.speaker_route(v, "我请你喝咖啡"), "speech")
+        # No gate should be bypassed by weak VLM scores or a genuinely muted input clip.
+        self.assertEqual(
+            av.speaker_route(dict(v, caption=""), "我请你喝咖啡", "on-camera"), "speech"
+        )
+        self.assertEqual(av.speaker_route(v, "我请你喝咖啡", "voiceover"), "scene")
+        self.assertEqual(
+            av.speaker_route(dict(v, kind="product"), "产品介绍"), "product"
+        )
+        self.assertEqual(
+            av.speaker_route(dict(v, kind="multi-speaker"), "开场", "on-camera"),
+            "multi-speaker",
+        )
+        self.assertEqual(av.speaker_route(v, ""), "scene")
+
     def test_upstream_text_is_authoritative_including_intentional_silence(self):
         src = {
             "original": "旧识别",

@@ -5,6 +5,7 @@ import fcntl
 import json
 import math
 import os
+import re
 import subprocess
 import time
 import wave
@@ -132,6 +133,35 @@ def dialogue_input(row, edit):
             "逐镜台词必须是 300 字以内的文本；超长请先拆镜，不会截断或改写。"
         )
     return {"line": value.strip(), "origin": origin}
+
+
+def speaker_route(analysis, line, role=None):
+    """Use known dialogue role first; recover a presenter missed by the coarse VLM gate."""
+    kind = analysis["kind"]
+    if not line or kind == "multi-speaker":
+        return kind
+    samples = analysis.get("samples", [])
+    if role != "voiceover" and sum(x.get("faces", 0) > 1 for x in samples) >= 2:
+        return "multi-speaker"
+    if role == "on-camera":
+        return "speech"
+    if role == "voiceover":
+        return "scene" if kind == "speech" else kind
+    if kind in ("product", "speech"):
+        return kind
+    stable = (
+        sum(
+            x.get("faces") == 1 and (x.get("face") or {}).get("score", 0) >= 0.88
+            for x in samples
+        )
+        >= 2
+    )
+    clue = re.search(
+        r"\b(microphone|presenter|speaker|host|speaking|talking|addressing)\b|话筒|麦克风|口播|主持人",
+        analysis.get("caption") or "",
+        re.I,
+    )
+    return "speech" if stable and clue else kind
 
 
 def make_prompt(line, kind, motion=""):
@@ -272,7 +302,13 @@ def generate(ref, line, kind, frames, ratio, seed, quick, progress, motion=""):
         "revision": MODELS[CORE][1],
         "seed": seed,
         "generatedFrames": grid(frames),
-        "inputs": {"image": ref, "dialogue": line, "motion": motion},
+        "inputs": {
+            "image": ref,
+            "dialogue": line,
+            "motion": motion,
+            "route": kind,
+            "prompt": make_prompt(line, kind, motion),
+        },
         "sourceAudioUsed": False,
     }
 
@@ -544,10 +580,16 @@ def execute(data, progress, publish):
             lambda: observe(source, s["start"], s["end"], text, silent_origin),
         )
         edit = edits.get(rid, {})
-        if v["kind"] == "multi-speaker" and not edit.get("first"):
+        role = incoming.get(rid, {}).get("speechRole")
+        kind = speaker_route(v, text, role)
+        if kind == "multi-speaker" and not edit.get("first"):
             raise ValueError(rid + " 有多人，先指定单讲者首帧再继续")
         s["analysis"] = v
-        s["route"] = v["kind"]
+        s["route"] = kind
+        if kind != v["kind"]:
+            s["routeNote"] = (
+                "根据上游口播角色或持续可见的单人讲者与话筒证据，已校正声画路由。"
+            )
         s["first"] = edit.get("first") or v["reference"]
         asset(s["first"])
         raw = cache.use(
